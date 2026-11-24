@@ -28,7 +28,7 @@ terminal **from the repository folder**.
 ### Step 1: get the code (2 minutes)
 
 ```bash
-git clone https://github.com/ActuallyDaneel/planet-replication.git
+git clone https://github.com/swierlik/planet-replication.git
 cd planet-replication
 ```
 
@@ -124,13 +124,13 @@ bash scripts/renku_start.sh 3
 
 ### While it runs
 
-| To | Run |
-|---|---|
-| See progress | `cat runs/ablation/status.md` |
-| See results so far | `cat runs/ablation/report.md` (updated after every finished run) |
-| See the event log | `tail -n 30 runs/ablation/runner.log` |
+| To                                  | Run                                                                        |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| See progress                        | `cat runs/ablation/status.md`                                              |
+| See results so far                  | `cat runs/ablation/report.md` (updated after every finished run)           |
+| See the event log                   | `tail -n 30 runs/ablation/runner.log`                                      |
 | Stop cleanly (e.g. to free the GPU) | `touch runs/ablation/STOP`, then wait up to 3 minutes. Resume with step 6. |
-| Change how many run at once | `echo 2 > runs/ablation/WORKERS` (takes effect as runs finish) |
+| Change how many run at once         | `echo 2 > runs/ablation/WORKERS` (takes effect as runs finish)             |
 
 Rules the runner follows on its own:
 
@@ -237,17 +237,17 @@ allowance for saving episodes and sustained load, which a one-minute benchmark d
 
 Measured with `planet.benchmark` on this RTX 4080 Super:
 
-| Work | Count | Cost each | Total |
-|---|---|---|---|
-| Model updates | 99,500 | 104.6 ms | 2.9 h |
-| Planning, train and eval | 276,250 | 21.8 ms | 1.7 h |
-| Physics and rendering | 276,250 | 1.64 ms | 0.13 h |
+| Work                     | Count   | Cost each | Total  |
+| ------------------------ | ------- | --------- | ------ |
+| Model updates            | 99,500  | 104.6 ms  | 2.9 h  |
+| Planning, train and eval | 276,250 | 21.8 ms   | 1.7 h  |
+| Physics and rendering    | 276,250 | 1.64 ms   | 0.13 h |
 
-| Variant | Update | Plan step | Projected total |
-|---|---|---|---|
-| Plain Python | 110.0 ms | 32.6 ms | 5.7 h |
-| TorchScript (default) | 104.6 ms | 21.8 ms | 4.7 h |
-| TorchScript + `--amp` | 89.5 ms | 21.8 ms | 4.3 h |
+| Variant               | Update   | Plan step | Projected total |
+| --------------------- | -------- | --------- | --------------- |
+| Plain Python          | 110.0 ms | 32.6 ms   | 5.7 h           |
+| TorchScript (default) | 104.6 ms | 21.8 ms   | 4.7 h           |
+| TorchScript + `--amp` | 89.5 ms  | 21.8 ms   | 4.3 h           |
 
 The same code on the CPU alone measured about 115 hours, so the GPU is required.
 
@@ -259,14 +259,14 @@ the GPU, expect the run to slow down. If the replay does not fit in VRAM, it aut
 
 None of these change the algorithm's hyperparameters.
 
-| Change | Why it helps |
-|---|---|
-| Replay stored in VRAM | Sampling no longer copies 30 MB from CPU to GPU on every update |
-| TorchScript RSSM and CEM loops | Measured on GPU: planning 33% faster, updates 5% faster, about 1 hour saved in total |
-| No `torch.distributions` objects | Closed-form KL and sampling avoid constructing objects in the hot loops |
-| Reward head batched over the whole rollout | One call per CEM iteration instead of one per horizon step |
-| Fused Adam, `cudnn.benchmark`, deferred metric reads | Faster optimizer step and no forced GPU sync on each update |
-| One CPU math thread when using CUDA | Stops idle math threads competing with MuJoCo |
+| Change                                               | Why it helps                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Replay stored in VRAM                                | Sampling no longer copies 30 MB from CPU to GPU on every update                      |
+| TorchScript RSSM and CEM loops                       | Measured on GPU: planning 33% faster, updates 5% faster, about 1 hour saved in total |
+| No `torch.distributions` objects                     | Closed-form KL and sampling avoid constructing objects in the hot loops              |
+| Reward head batched over the whole rollout           | One call per CEM iteration instead of one per horizon step                           |
+| Fused Adam, `cudnn.benchmark`, deferred metric reads | Faster optimizer step and no forced GPU sync on each update                          |
+| One CPU math thread when using CUDA                  | Stops idle math threads competing with MuJoCo                                        |
 
 `--amp` runs the CNNs in bfloat16 and saves about 0.4 hours (8%). It is off by default because it is not in the paper
 and its effect on results is untested, which is not worth risking for that saving.
@@ -275,11 +275,11 @@ and its effect on results is untested, which is not worth risking for that savin
 
 The official repository produced the published results, so it is the default where it disagrees with the paper's text.
 
-| Setting | Paper text | Official code (used) | Flag |
-|---|---|---|---|
-| Reward head | 2 layers × 200 | 3 layers × 300 | `--reward-layers`, `--reward-units` |
-| Reward loss scale | Not stated | 10 | `--reward-scale` |
-| RSSM hidden layers | 2 × 200 | 1 × 200 | None |
+| Setting            | Paper text     | Official code (used) | Flag                                |
+| ------------------ | -------------- | -------------------- | ----------------------------------- |
+| Reward head        | 2 layers × 200 | 3 layers × 300       | `--reward-layers`, `--reward-units` |
+| Reward loss scale  | Not stated     | 10                   | `--reward-scale`                    |
+| RSSM hidden layers | 2 × 200        | 1 × 200              | None                                |
 
 Known remaining differences from the original:
 
@@ -301,28 +301,27 @@ the paper's number averages 5 seeds, and this run's spread only reflects episode
 Seed 0 against the paper. Episodes 100-750 use the Figure 4 median over 5 seeds, read by eye from the plot. Episode 1,000
 uses the exact mean from Table 1.
 
-| Episode | Paper | Mean over 10 episodes | Median |
-|---|---|---|---|
-| 100 | about 400 | 166 ± 73 | not computed |
-| 250 | about 540 | 410 ± 180 | 521 |
-| 500 | about 580 | 613.5 ± 8.6 | 614 |
-| 750 | about 635 | 393.9 ± 218.3 | 546 |
-| 1,000 | 662 | 686.1 ± 18.5 | 688 |
+| Episode | Paper     | Mean over 10 episodes | Median       |
+| ------- | --------- | --------------------- | ------------ |
+| 100     | about 400 | 166 ± 73              | not computed |
+| 250     | about 540 | 410 ± 180             | 521          |
+| 500     | about 580 | 613.5 ± 8.6           | 614          |
+| 750     | about 635 | 393.9 ± 218.3         | 546          |
+| 1,000   | 662       | 686.1 ± 18.5          | 688          |
 
 **The run lagged early, reached the paper's curve by episode 500 and finished above 662, but single snapshots of the
-weights can score far below the trend, as episode 750 did.** At episode 250, 3 of 10 evaluation episodes scored under
-150. At episode 500, all 10 scored 598-627. Training returns stayed flat until about episode 175, then rose.
+weights can score far below the trend, as episode 750 did.** At episode 250, 3 of 10 evaluation episodes scored under 150. At episode 500, all 10 scored 598-627. Training returns stayed flat until about episode 175, then rose.
 
 Each checkpoint was re-tested with 30 fresh episodes, and with snapshots taken after further updates:
 
-| Weights evaluated | Episodes | Scoring under 300 | Mean |
-|---|---|---|---|
-| Episode 750 checkpoint (final evaluation plus 30 fresh episodes) | 40 | 15 | 407 |
-| 100-500 updates after episode 750, no new data, not saved | 50 | 0 | 646 |
-| Periodic evaluations, episodes 701-750 (different weights each) | 5 | 0 | 642 |
-| Episode 1,000 checkpoint (final evaluation plus 30 fresh episodes) | 40 | 0 | 688 |
-| 100-500 updates after episode 1,000, no new data, not saved | 50 | 0 | 679 |
-| Periodic evaluations, episodes 951-1,000 (different weights each) | 5 | 0 | 667 |
+| Weights evaluated                                                  | Episodes | Scoring under 300 | Mean |
+| ------------------------------------------------------------------ | -------- | ----------------- | ---- |
+| Episode 750 checkpoint (final evaluation plus 30 fresh episodes)   | 40       | 15                | 407  |
+| 100-500 updates after episode 750, no new data, not saved          | 50       | 0                 | 646  |
+| Periodic evaluations, episodes 701-750 (different weights each)    | 5        | 0                 | 642  |
+| Episode 1,000 checkpoint (final evaluation plus 30 fresh episodes) | 40       | 0                 | 688  |
+| 100-500 updates after episode 1,000, no new data, not saved        | 50       | 0                 | 679  |
+| Periodic evaluations, episodes 951-1,000 (different weights each)  | 5        | 0                 | 667  |
 
 The episode 750 score comes from one bad set of weights and does not represent the run around it. In the one failed
 episode viewed, the cheetah flipped onto its back within about 50 steps and stayed there, as seen in the training
@@ -350,23 +349,23 @@ All 20 stages finished on 9 November 2026, 34.6 hours after it started (22:10 on
 **Settings tuned in the true simulator carried over to the learned model on cartpole, but not on cheetah. The
 paper's setting, horizon 12 with 1,000 candidates, scored best with the learned model on both tasks.**
 
-| | Cheetah | Cartpole |
-|---|---|---|
-| Best in the true simulator | H 8, J 1,000: 893 | H 14, J 1,000: 853 |
-| That setting with the learned model | 545, ranked 8th of 12 | 808, ranked 2nd of 12 |
-| Best with the learned model | H 12, J 1,000: 673 | H 12, J 1,000: 822 |
-| Loss from using the simulator's pick | 19% | 2% |
-| Rank agreement over 12 settings (95% interval) | 0.41 (0.35 to 0.58) | 0.94 (0.81 to 0.97) |
-| Paper's setting: rank in simulator, rank with learned model | 4th, 1st | 2nd, 1st |
+|                                                             | Cheetah               | Cartpole              |
+| ----------------------------------------------------------- | --------------------- | --------------------- |
+| Best in the true simulator                                  | H 8, J 1,000: 893     | H 14, J 1,000: 853    |
+| That setting with the learned model                         | 545, ranked 8th of 12 | 808, ranked 2nd of 12 |
+| Best with the learned model                                 | H 12, J 1,000: 673    | H 12, J 1,000: 822    |
+| Loss from using the simulator's pick                        | 19%                   | 2%                    |
+| Rank agreement over 12 settings (95% interval)              | 0.41 (0.35 to 0.58)   | 0.94 (0.81 to 0.97)   |
+| Paper's setting: rank in simulator, rank with learned model | 4th, 1st              | 2nd, 1st              |
 
 Mean score by horizon, averaged over candidate counts:
 
 | Horizon | Cheetah, simulator | Cheetah, learned | Cartpole, simulator | Cartpole, learned |
-|---|---|---|---|---|
-| 6 | 605 | 350 | 404 | 359 |
-| 8 | 864 | 544 | 486 | 376 |
-| 12 | 750 | 636 | 840 | 795 |
-| 14 | 690 | 600 | 844 | 799 |
+| ------- | ------------------ | ---------------- | ------------------- | ----------------- |
+| 6       | 605                | 350              | 404                 | 359               |
+| 8       | 864                | 544              | 486                 | 376               |
+| 12      | 750                | 636              | 840                 | 795               |
+| 14      | 690                | 600              | 844                 | 799               |
 
 - **Candidates:** more candidates helped in every task and condition.
 - **Horizon on cheetah:** the best horizon moves from 8 in the simulator to 12 with the learned model. With the learned
@@ -445,15 +444,15 @@ only. The design and run matrix are in [plan.md](plan.md); how to run it is in
 **What is recorded.** Each run folder (`runs/ablation/<task>/tune/<model>/<setting>/` or
 `.../final/<model>/<setting>/seed<N>/`) holds:
 
-| File | Contents |
-|---|---|
-| `metrics.csv` | One row per episode: training return, test return (mean and std of 3 test episodes every 10 episodes), losses averaged over the episode's 100 updates, the prior's and posterior's average std (how much randomness the model uses), timings |
-| `milestones.json`, `final_eval.json` | 10-episode evaluations every 50 episodes and at the end, each with an imagination test on the same episodes: reward and image error 1-12 steps ahead, 12-step return error and bias, and the spread across samples |
-| `evals/epNNNNN.npz` | Those evaluation episodes' rewards and actions, the frames of one (a video), and real against imagined frames |
-| `episodes_compact.npz` | Rewards and actions of every training episode |
-| `reward_error.json` | The same imagination test on 5 fresh episodes after training |
-| `run_info.json` | Code version, library versions, GPU, peak GPU memory, hours |
-| `episodes/`, `checkpoint.pt` | All training episodes and the full checkpoint with the optimizer, so a run can be extended later |
+| File                                 | Contents                                                                                                                                                                                                                                     |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `metrics.csv`                        | One row per episode: training return, test return (mean and std of 3 test episodes every 10 episodes), losses averaged over the episode's 100 updates, the prior's and posterior's average std (how much randomness the model uses), timings |
+| `milestones.json`, `final_eval.json` | 10-episode evaluations every 50 episodes and at the end, each with an imagination test on the same episodes: reward and image error 1-12 steps ahead, 12-step return error and bias, and the spread across samples                           |
+| `evals/epNNNNN.npz`                  | Those evaluation episodes' rewards and actions, the frames of one (a video), and real against imagined frames                                                                                                                                |
+| `episodes_compact.npz`               | Rewards and actions of every training episode                                                                                                                                                                                                |
+| `reward_error.json`                  | The same imagination test on 5 fresh episodes after training                                                                                                                                                                                 |
+| `run_info.json`                      | Code version, library versions, GPU, peak GPU memory, hours                                                                                                                                                                                  |
+| `episodes/`, `checkpoint.pt`         | All training episodes and the full checkpoint with the optimizer, so a run can be extended later                                                                                                                                             |
 
 At the root, `report.md` has the tables. The CSVs are made for plotting:
 
@@ -467,26 +466,26 @@ New training flags, all off by default so earlier runs are unchanged: `--model s
 
 ## Layout
 
-| File | Contents |
-|---|---|
-| `planet/config.py` | Hyperparameters and CLI flags |
-| `planet/models.py` | Encoder, decoder, RSSM, CEM planner |
-| `planet/agent.py` | Loss, update step, episode collection |
-| `planet/replay.py` | Pre-allocated episode storage |
-| `planet/env.py` | DM Control wrapper with pixels and action repeat |
-| `planet/train.py` | Training loop, checkpoints, metrics |
-| `planet/benchmark.py` | Speed measurement and runtime projection |
-| `planet/interrupt.py` | Ctrl+C handling |
-| `planet/study/pipeline.py` | The planner study's ordered, restartable stages |
-| `planet/study/tasks.py` | Study tasks and their rewards from simulator rollouts |
-| `planet/study/sim_planner.py` | CEM imagining in the true simulator |
-| `planet/study/results.py` | Settings grid and append-only results |
-| `planet/study/evaluate.py` | Runs one grid or model screen |
-| `planet/study/report.py` | Rankings and comparisons from the results |
-| `planet/ablation/grid.py` | Ablation models, settings grid, jobs and tuning selection |
-| `planet/ablation/runner.py` | Parallel, restartable job queue |
-| `planet/ablation/report.py` | Ablation tables and learning curves |
-| `planet/prediction.py` | Imagination test: reward and image prediction error over the planning horizon |
-| `planet/ablation/reward_error.py` | That test on fresh episodes after training |
-| `planet/ablation/check_env.py`, `pilot.py` | Machine check and parallel-throughput pilot |
-| `scripts/renku_*.sh` | RenkuLab setup and background start |
+| File                                       | Contents                                                                      |
+| ------------------------------------------ | ----------------------------------------------------------------------------- |
+| `planet/config.py`                         | Hyperparameters and CLI flags                                                 |
+| `planet/models.py`                         | Encoder, decoder, RSSM, CEM planner                                           |
+| `planet/agent.py`                          | Loss, update step, episode collection                                         |
+| `planet/replay.py`                         | Pre-allocated episode storage                                                 |
+| `planet/env.py`                            | DM Control wrapper with pixels and action repeat                              |
+| `planet/train.py`                          | Training loop, checkpoints, metrics                                           |
+| `planet/benchmark.py`                      | Speed measurement and runtime projection                                      |
+| `planet/interrupt.py`                      | Ctrl+C handling                                                               |
+| `planet/study/pipeline.py`                 | The planner study's ordered, restartable stages                               |
+| `planet/study/tasks.py`                    | Study tasks and their rewards from simulator rollouts                         |
+| `planet/study/sim_planner.py`              | CEM imagining in the true simulator                                           |
+| `planet/study/results.py`                  | Settings grid and append-only results                                         |
+| `planet/study/evaluate.py`                 | Runs one grid or model screen                                                 |
+| `planet/study/report.py`                   | Rankings and comparisons from the results                                     |
+| `planet/ablation/grid.py`                  | Ablation models, settings grid, jobs and tuning selection                     |
+| `planet/ablation/runner.py`                | Parallel, restartable job queue                                               |
+| `planet/ablation/report.py`                | Ablation tables and learning curves                                           |
+| `planet/prediction.py`                     | Imagination test: reward and image prediction error over the planning horizon |
+| `planet/ablation/reward_error.py`          | That test on fresh episodes after training                                    |
+| `planet/ablation/check_env.py`, `pilot.py` | Machine check and parallel-throughput pilot                                   |
+| `scripts/renku_*.sh`                       | RenkuLab setup and background start                                           |
