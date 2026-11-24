@@ -10,3 +10,14 @@ release/
 # Replay episodes are about 3 GB per run.
 runs/**/episodes/
 runs/study/.lock
+
+# Ablation: control files and local tests.
+runs/**/.lock
+runs/ablation*/STOP
+runs/ablation*/WORKERS
+runs/ablation*/runner.pid
+runs/ablation*/nohup.out
+runs/ablation_smoke/
+runs/pilot/
+runs/realsize/
+*.tmp

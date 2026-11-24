@@ -34,7 +34,13 @@ class Config:
     reward_layers: int = 3  # Official code; the paper's text says 2.
     min_std: float = 0.1
 
+    # Model design (the ablation study; the defaults are PlaNet's RSSM).
+    model: str = "rssm"  # "rssm", or "ssm" for the purely stochastic model with no deterministic path.
+    activation: str = "relu"  # Dynamics and reward layers: "relu" (paper) or "elu". CNNs stay ReLU.
+    mean_only: bool = False  # Use the state mean instead of a sample, which removes the stochastic part.
+
     # Loss and optimizer
+    kl_scale: float = 1.0  # 0 switches the KL loss off, which leaves the prior untrained.
     free_nats: float = 3.0
     reward_scale: float = 10.0  # Official code default; the paper does not state it.
     lr: float = 1e-3
@@ -49,9 +55,13 @@ class Config:
     exploration_noise: float = 0.3
 
     # Evaluation and persistence
-    eval_every: int = 10  # One noiseless test episode per 10 train episodes (official).
+    eval_every: int = 10  # Noiseless test episodes every 10 train episodes (official).
+    eval_episodes: int = 1  # Test episodes each time; the official code plays 1.
     final_eval_episodes: int = 10  # The paper reports the mean of 10 trajectories.
     checkpoint_every: int = 10
+    eval_milestones: str = ""  # Comma-separated episodes, such as "100,250": final_eval_episodes evaluations there too.
+    compress_episodes: bool = False  # Smaller saved episodes, for small disks.
+    cleanup: bool = False  # Once finished: delete saved frames and the optimizer; rewards and actions stay.
     logdir: str = "runs/cheetah_run"
     seed: int = 0
 
@@ -64,6 +74,16 @@ class Config:
     @property
     def agent_steps(self) -> int:
         return self.episode_steps // self.action_repeat
+
+    @property
+    def milestones(self) -> list[int]:
+        return sorted({int(part) for part in self.eval_milestones.split(",") if part.strip()})
+
+    def __post_init__(self):
+        if self.model not in ("rssm", "ssm"):
+            raise ValueError(f"model must be 'rssm' or 'ssm', not {self.model!r}")
+        if self.activation not in ("relu", "elu"):
+            raise ValueError(f"activation must be 'relu' or 'elu', not {self.activation!r}")
 
 
 def smoke_config(cfg: Config) -> Config:

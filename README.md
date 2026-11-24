@@ -7,6 +7,162 @@ TensorFlow 1.x and CUDA 10, which cannot run on RTX 40-series cards, so this is 
 **Target:** the paper reports **662** on cheetah-run after 1,000 episodes (mean of 5 seeds, 10 trajectories each).
 One seed can land well away from that number.
 
+> **Running the model-design ablation on a GPU machine?** Start at
+> [Running the ablation: step by step](#running-the-ablation-step-by-step). You don't need anything else in this file.
+
+## Running the ablation: step by step
+
+This guide runs the whole model-design experiment (what it tests is in
+[Model-design ablation](#model-design-ablation-extension)). It's written for RenkuLab, but works the same on any Linux
+machine with an NVIDIA GPU. You only type the commands below; everything else is automatic. Every command is run in a
+terminal **from the repository folder**.
+
+### What you need
+
+- A Linux session with **one NVIDIA GPU with at least 12 GB of memory**. On RenkuLab, pick a resource class with a
+  GPU when you start the session.
+- **30 GB of disk** for the repository folder. The whole experiment writes about 12 GB, and the test run below writes
+  about 3 GB before you delete it.
+- About **1 hour of your time** for setup and testing. Then the experiment runs by itself for several days.
+
+### Step 1: get the code (2 minutes)
+
+```bash
+git clone https://github.com/ActuallyDaneel/planet-replication.git
+cd planet-replication
+```
+
+### Step 2: install and check the machine (about 10 minutes)
+
+```bash
+bash scripts/renku_setup.sh
+```
+
+This installs Python and every library, finds a way to render the simulator's images on this machine, then trains
+each model for a few seconds as a check.
+
+**It must end with `All checks passed.`** If it doesn't, stop here and send the whole output to the team. The
+installed environment lives in `/tmp`, so it doesn't use your disk, and is rebuilt automatically if it disappears.
+
+### Step 3: load the settings in this terminal (every new terminal)
+
+```bash
+source scripts/renku_env.sh
+```
+
+Run this once in **every new terminal** before the `uv run` commands below; otherwise `uv` is not found or reinstalls
+everything. The two `bash scripts/...` commands do it for themselves.
+
+### Step 4: test the whole pipeline at tiny size (about 7 minutes)
+
+```bash
+uv run --frozen python -m planet.ablation --smoke --root runs/ablation_smoke --workers 4
+```
+
+This runs the **entire experiment in miniature**: all 112 jobs (every model, tuning, both conditions, both tasks,
+the analyses and the report), each a few seconds long. It took 7 minutes on an RTX 3060.
+
+**Check:** the last line must say `FINISHED. 112 of 112 jobs done.` If any line says `FAILED`, send
+`runs/ablation_smoke/runner.log` to the team. Optionally look at `runs/ablation_smoke/report.md` to see what the final
+report will look like (the numbers are meaningless at this size).
+
+Then delete the test, which frees about 3 GB:
+
+```bash
+rm -rf runs/ablation_smoke
+```
+
+### Step 5: measure this GPU's speed (about 30 minutes)
+
+```bash
+uv run --frozen python -m planet.ablation.pilot
+```
+
+This trains real-size runs with 1, then 2, then 3 running at the same time, for 8 minutes each, and prints a line like
+`Best: --workers 3, 150 cartpole episodes per hour.` and a projected duration. **Note the number after `--workers`.**
+If it shows a run `CRASHED`, send the output to the team.
+
+### Step 6: start the real experiment (1 minute)
+
+Use the number from step 5 (3 if you skipped it):
+
+```bash
+bash scripts/renku_start.sh 3
+```
+
+It starts in the background, so **closing the browser tab or terminal does not stop it**. After about 30 seconds it
+prints the first lines of `runner.log`, which should include `START cartpole_swingup tune ...` lines.
+
+### Step 7: check it's healthy before you leave (15 minutes and 1 hour after starting)
+
+```bash
+cat runs/ablation/status.md
+```
+
+You should see 3 (or your number of) runs under "Running", with the episode counts growing between checks, and enough
+free disk. Also check for problems:
+
+```bash
+grep -E "FAILED|LOW DISK" runs/ablation/runner.log
+```
+
+No output means no problems. One `FAILED` that is retried is fine; `GAVE UP` is not.
+
+### The one thing that can stop it: the session pausing
+
+RenkuLab may **pause a session after a while without anyone using the browser tab** (35 minutes by default), which
+stops the experiment. Nothing is lost: every run saves every 10 episodes. **Check the session settings** for a longer
+idle time or "never pause" and use it if there is one. Otherwise, check on the session as often as you can.
+
+**After a pause, or any time you're unsure whether it's still running,** reopen the session and run the start command
+again. It says `Already running` if it is, and otherwise resumes every run from its last save (rebuilding the
+environment first if needed, a few minutes):
+
+```bash
+bash scripts/renku_start.sh 3
+```
+
+### While it runs
+
+| To | Run |
+|---|---|
+| See progress | `cat runs/ablation/status.md` |
+| See results so far | `cat runs/ablation/report.md` (updated after every finished run) |
+| See the event log | `tail -n 30 runs/ablation/runner.log` |
+| Stop cleanly (e.g. to free the GPU) | `touch runs/ablation/STOP`, then wait up to 3 minutes. Resume with step 6. |
+| Change how many run at once | `echo 2 > runs/ablation/WORKERS` (takes effect as runs finish) |
+
+Rules the runner follows on its own:
+
+- **Crashes:** it retries a crashed run up to 3 times from its last save, and restarts a run whose log stops moving
+  for 30 minutes.
+- **Divergence:** a run whose numbers blow up (NaN) is recorded as "diverged". That is a real result and is not retried.
+- **Disk:** below 2 GB of free disk it starts no new runs, and carries on by itself once there is room again.
+
+### Order and duration
+
+It works through the jobs in this order, so stopping early still leaves complete results:
+
+1. 16 tuning runs on cartpole.
+2. Cartpole finals, seed 0 of every model in both conditions, then seed 1, then seed 2.
+3. Cheetah, which takes the longest and comes last.
+
+At an RTX 3060's speed, the cartpole part takes about 7 days; a faster GPU running 3 at once needs much less. The
+pilot in step 5 prints the projection for your GPU. There's no need to wait for cheetah: stopping any time after the
+cartpole seeds you need have finished is fine.
+
+### Sending the results back
+
+Pack everything except the large files (weights and stored episodes):
+
+```bash
+tar czf ablation_results.tar.gz --exclude='*.pt' --exclude='episodes' runs/ablation
+```
+
+Download `ablation_results.tar.gz` from the session's file browser (right-click, Download) and share it with the team.
+It's small, a few hundred MB at most. Leave `runs/ablation` itself in place: the weights and episodes let the runs be
+extended or re-analysed later.
+
 ## Running it
 
 Check the GPU path and measure this machine's speed (about a minute in total):
@@ -278,6 +434,37 @@ In the true simulator at the paper's setting, cartpole scored 850 over 10 episod
 scored 773, against 656. That cheetah gap is unexplained, and newer MuJoCo physics is one possibility. If physics made
 cheetah easier, it would also affect the 686 against 662 in the verification section.
 
+## Model-design ablation (extension)
+
+Tests the paper's claim that both the stochastic and the deterministic parts of the RSSM are necessary (Section 5,
+Figure 4), when every model gets the same small tuning budget instead of PlaNet's own settings. It compares RSSM,
+a purely stochastic SSM, and two deterministic models: one without sampling or KL loss, and one without sampling
+only. The design and run matrix are in [plan.md](plan.md); how to run it is in
+[Running the ablation: step by step](#running-the-ablation-step-by-step).
+
+**What is recorded.** Each run folder (`runs/ablation/<task>/tune/<model>/<setting>/` or
+`.../final/<model>/<setting>/seed<N>/`) holds:
+
+| File | Contents |
+|---|---|
+| `metrics.csv` | One row per episode: training return, test return (mean and std of 3 test episodes every 10 episodes), losses averaged over the episode's 100 updates, the prior's and posterior's average std (how much randomness the model uses), timings |
+| `milestones.json`, `final_eval.json` | 10-episode evaluations every 50 episodes and at the end, each with an imagination test on the same episodes: reward and image error 1-12 steps ahead, 12-step return error and bias, and the spread across samples |
+| `evals/epNNNNN.npz` | Those evaluation episodes' rewards and actions, the frames of one (a video), and real against imagined frames |
+| `episodes_compact.npz` | Rewards and actions of every training episode |
+| `reward_error.json` | The same imagination test on 5 fresh episodes after training |
+| `run_info.json` | Code version, library versions, GPU, peak GPU memory, hours |
+| `episodes/`, `checkpoint.pt` | All training episodes and the full checkpoint with the optimizer, so a run can be extended later |
+
+At the root, `report.md` has the tables. The CSVs are made for plotting:
+
+- `runs.csv`: one row per run, with its final score, area under the learning curve, divergence, cost and imagination test.
+- `evaluations.csv`: one row per 10-episode evaluation.
+- `curves.csv`: every periodic test.
+- `metrics_all.csv`: every episode of every run.
+
+New training flags, all off by default so earlier runs are unchanged: `--model ssm`, `--activation elu`, `--mean-only`,
+`--kl-scale`, `--eval-episodes`, `--eval-milestones 50,100`, `--compress-episodes` and `--cleanup`.
+
 ## Layout
 
 | File | Contents |
@@ -296,3 +483,10 @@ cheetah easier, it would also affect the 686 against 662 in the verification sec
 | `planet/study/results.py` | Settings grid and append-only results |
 | `planet/study/evaluate.py` | Runs one grid or model screen |
 | `planet/study/report.py` | Rankings and comparisons from the results |
+| `planet/ablation/grid.py` | Ablation models, settings grid, jobs and tuning selection |
+| `planet/ablation/runner.py` | Parallel, restartable job queue |
+| `planet/ablation/report.py` | Ablation tables and learning curves |
+| `planet/prediction.py` | Imagination test: reward and image prediction error over the planning horizon |
+| `planet/ablation/reward_error.py` | That test on fresh episodes after training |
+| `planet/ablation/check_env.py`, `pilot.py` | Machine check and parallel-throughput pilot |
+| `scripts/renku_*.sh` | RenkuLab setup and background start |

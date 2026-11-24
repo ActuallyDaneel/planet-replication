@@ -69,7 +69,7 @@ class Agent:
         reward_loss = 0.5 * (model.reward(features).squeeze(-1) - rewards).square().mean()
         kl = gaussian_kl(post_mean, post_std, prior_mean, prior_std)
         kl_loss = (kl - cfg.free_nats).clamp(min=0.0).mean()
-        loss = image_loss + cfg.reward_scale * reward_loss + kl_loss
+        loss = image_loss + cfg.reward_scale * reward_loss + cfg.kl_scale * kl_loss
 
         self.optimizer.zero_grad(set_to_none=True)
         loss.backward()
@@ -79,6 +79,9 @@ class Agent:
         return dict(
             image_loss=image_loss.detach(), reward_loss=reward_loss.detach(),
             kl=kl.detach().mean(), grad_norm=grad_norm.detach(),
+            # How much randomness the model expresses. With mean_only these are still computed but
+            # never sampled from; with kl_scale 0 the prior's are untrained.
+            prior_std=prior_std.detach().mean(), post_std=post_std.detach().mean(),
         )
 
     @torch.inference_mode()
@@ -93,7 +96,7 @@ class Agent:
 
         frames[0] = env.reset()
         state = torch.zeros(1, cfg.state_size, device=self.device)
-        belief = torch.zeros(1, cfg.belief_size, device=self.device)
+        belief = torch.zeros(1, model.belief_size, device=self.device)
         action = torch.zeros(1, self.action_dim, device=self.device)
         for t in range(steps):
             image = torch.from_numpy(frames[t]).to(self.device)[None]

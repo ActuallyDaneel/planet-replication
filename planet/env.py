@@ -1,9 +1,14 @@
 """DM Control suite task with action repeat and 64x64 pixel observations."""
 import os
 
-# GLFW is the only MuJoCo GL backend on Windows; it uses a hidden window.
+# GLFW is the only MuJoCo GL backend on Windows; it uses a hidden window. A Linux server has
+# no display, so it renders with EGL on the GPU; set MUJOCO_GL=osmesa to render on the CPU.
 if os.name == "nt":
     os.environ.setdefault("MUJOCO_GL", "glfw")
+elif not os.environ.get("DISPLAY"):
+    os.environ.setdefault("MUJOCO_GL", "egl")
+if os.environ.get("MUJOCO_GL") in ("egl", "osmesa"):
+    os.environ.setdefault("PYOPENGL_PLATFORM", os.environ["MUJOCO_GL"])
 
 import absl.logging
 import numpy as np

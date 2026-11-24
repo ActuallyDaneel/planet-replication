@@ -57,12 +57,24 @@ class Decoder(nn.Module):
         return self.net(self.fc(features).view(-1, self.embed_size, 1, 1))
 
 
+def activate(x: Tensor, elu: bool) -> Tensor:
+    return F.elu(x) if elu else F.relu(x)
+
+
 class RSSM(nn.Module):
+    """Recurrent state-space model: a deterministic GRU path h and a stochastic state s.
+
+    With mean_only, the state is its mean instead of a sample, so nothing is random. That is
+    the deterministic model: observations still pass through the state into the GRU.
+    """
+
     def __init__(self, cfg: Config, action_dim: int):
         super().__init__()
         self.state_size = cfg.state_size
         self.belief_size = cfg.belief_size
         self.min_std = cfg.min_std
+        self.elu = cfg.activation == "elu"
+        self.mean_only = cfg.mean_only
         self.pre_gru = nn.Linear(cfg.state_size + action_dim, cfg.hidden_size)
         self.gru = nn.GRUCell(cfg.hidden_size, cfg.belief_size)
         self.prior_hidden = nn.Linear(cfg.belief_size, cfg.hidden_size)
@@ -73,15 +85,18 @@ class RSSM(nn.Module):
         self.post_std = nn.Linear(cfg.hidden_size, cfg.state_size)
 
     def advance(self, state: Tensor, action: Tensor, belief: Tensor) -> Tensor:
-        return self.gru(F.relu(self.pre_gru(torch.cat([state, action], -1))), belief)
+        return self.gru(activate(self.pre_gru(torch.cat([state, action], -1)), self.elu), belief)
 
     def prior(self, belief: Tensor) -> Tuple[Tensor, Tensor]:
-        hidden = F.relu(self.prior_hidden(belief))
+        hidden = activate(self.prior_hidden(belief), self.elu)
         return self.prior_mean(hidden), F.softplus(self.prior_std(hidden)) + self.min_std
 
     def posterior(self, belief: Tensor, embed: Tensor) -> Tuple[Tensor, Tensor]:
-        hidden = F.relu(self.post_hidden(torch.cat([belief, embed], -1)))
+        hidden = activate(self.post_hidden(torch.cat([belief, embed], -1)), self.elu)
         return self.post_mean(hidden), F.softplus(self.post_std(hidden)) + self.min_std
+
+    def sample(self, mean: Tensor, std: Tensor) -> Tensor:
+        return mean if self.mean_only else mean + std * torch.randn_like(std)
 
     @torch.jit.export
     def observe(self, embed: Tensor, actions: Tensor) -> Tuple[Tensor, Tensor, Tensor, Tensor, Tensor, Tensor]:
@@ -94,7 +109,7 @@ class RSSM(nn.Module):
             belief = self.advance(state, actions[:, t], belief)
             prior_mean, prior_std = self.prior(belief)
             post_mean, post_std = self.posterior(belief, embed[:, t])
-            state = post_mean + post_std * torch.randn_like(post_std)
+            state = self.sample(post_mean, post_std)
             states.append(state)
             beliefs.append(belief)
             prior_means.append(prior_mean)
@@ -112,7 +127,7 @@ class RSSM(nn.Module):
         """One posterior update while acting in the environment."""
         belief = self.advance(state, action, belief)
         mean, std = self.posterior(belief, embed)
-        return mean + std * torch.randn_like(std), belief
+        return self.sample(mean, std), belief
 
     @torch.jit.export
     def imagine(self, state: Tensor, belief: Tensor, actions: Tensor) -> Tensor:
@@ -121,7 +136,77 @@ class RSSM(nn.Module):
         for t in range(actions.size(1)):
             belief = self.advance(state, actions[:, t], belief)
             mean, std = self.prior(belief)
-            state = mean + std * torch.randn_like(std)
+            state = self.sample(mean, std)
+            features.append(torch.cat([state, belief], -1))
+        return torch.stack(features, 1)
+
+
+class SSM(nn.Module):
+    """Purely stochastic state-space model, as in the official ssm.py: no deterministic path.
+
+    Prior p(s_t | s_t-1, a_t-1) and posterior q(s_t | prior mean, prior std, o_t), each with one
+    hidden layer. Beliefs have size 0, so the planner and agent work unchanged.
+    """
+
+    def __init__(self, cfg: Config, action_dim: int):
+        super().__init__()
+        self.state_size = cfg.state_size
+        self.belief_size = 0
+        self.min_std = cfg.min_std
+        self.elu = cfg.activation == "elu"
+        self.mean_only = cfg.mean_only
+        self.prior_hidden = nn.Linear(cfg.state_size + action_dim, cfg.hidden_size)
+        self.prior_mean = nn.Linear(cfg.hidden_size, cfg.state_size)
+        self.prior_std = nn.Linear(cfg.hidden_size, cfg.state_size)
+        self.post_hidden = nn.Linear(2 * cfg.state_size + cfg.embed_size, cfg.hidden_size)
+        self.post_mean = nn.Linear(cfg.hidden_size, cfg.state_size)
+        self.post_std = nn.Linear(cfg.hidden_size, cfg.state_size)
+
+    def sample(self, mean: Tensor, std: Tensor) -> Tensor:
+        return mean if self.mean_only else mean + std * torch.randn_like(std)
+
+    def prior(self, state: Tensor, action: Tensor) -> Tuple[Tensor, Tensor]:
+        hidden = activate(self.prior_hidden(torch.cat([state, action], -1)), self.elu)
+        return self.prior_mean(hidden), F.softplus(self.prior_std(hidden)) + self.min_std
+
+    def posterior(self, prior_mean: Tensor, prior_std: Tensor, embed: Tensor) -> Tuple[Tensor, Tensor]:
+        hidden = activate(self.post_hidden(torch.cat([prior_mean, prior_std, embed], -1)), self.elu)
+        return self.post_mean(hidden), F.softplus(self.post_std(hidden)) + self.min_std
+
+    @torch.jit.export
+    def observe(self, embed: Tensor, actions: Tensor) -> Tuple[Tensor, Tensor, Tensor, Tensor, Tensor, Tensor]:
+        batch = embed.size(0)
+        state = embed.new_zeros([batch, self.state_size])
+        empty = embed.new_zeros([batch, 0])
+        states, beliefs, prior_means, prior_stds, post_means, post_stds = [], [], [], [], [], []
+        for t in range(embed.size(1)):
+            prior_mean, prior_std = self.prior(state, actions[:, t])
+            post_mean, post_std = self.posterior(prior_mean, prior_std, embed[:, t])
+            state = self.sample(post_mean, post_std)
+            states.append(state)
+            beliefs.append(empty)
+            prior_means.append(prior_mean)
+            prior_stds.append(prior_std)
+            post_means.append(post_mean)
+            post_stds.append(post_std)
+        return (
+            torch.stack(states, 1), torch.stack(beliefs, 1),
+            torch.stack(prior_means, 1), torch.stack(prior_stds, 1),
+            torch.stack(post_means, 1), torch.stack(post_stds, 1),
+        )
+
+    @torch.jit.export
+    def filter_step(self, state: Tensor, action: Tensor, belief: Tensor, embed: Tensor) -> Tuple[Tensor, Tensor]:
+        prior_mean, prior_std = self.prior(state, action)
+        mean, std = self.posterior(prior_mean, prior_std, embed)
+        return self.sample(mean, std), belief
+
+    @torch.jit.export
+    def imagine(self, state: Tensor, belief: Tensor, actions: Tensor) -> Tensor:
+        features = []
+        for t in range(actions.size(1)):
+            mean, std = self.prior(state, actions[:, t])
+            state = self.sample(mean, std)
             features.append(torch.cat([state, belief], -1))
         return torch.stack(features, 1)
 
@@ -160,16 +245,19 @@ class Planner(nn.Module):
 class WorldModel(nn.Module):
     def __init__(self, cfg: Config, action_dim: int, device: torch.device):
         super().__init__()
-        feature_size = cfg.state_size + cfg.belief_size
+        self.belief_size = cfg.belief_size if cfg.model == "rssm" else 0
+        feature_size = cfg.state_size + self.belief_size
         self.encoder = Encoder()
         self.decoder = Decoder(feature_size, cfg.embed_size)
         layers = []
         size = feature_size
         for _ in range(cfg.reward_layers):
-            layers += [nn.Linear(size, cfg.reward_units), nn.ReLU(inplace=True)]
+            activation = nn.ELU(inplace=True) if cfg.activation == "elu" else nn.ReLU(inplace=True)
+            layers += [nn.Linear(size, cfg.reward_units), activation]
             size = cfg.reward_units
         self.reward = nn.Sequential(*layers, nn.Linear(size, 1))
-        self.rssm = RSSM(cfg, action_dim)
+        # Called rssm whichever model it is, so the planner and checkpoints need no changes.
+        self.rssm = RSSM(cfg, action_dim) if cfg.model == "rssm" else SSM(cfg, action_dim)
         self.apply(_init_weights)  # TensorFlow's Glorot uniform and zero bias defaults.
         self.to(device)  # Before scripting, so the compiled modules start on the right device.
         self.planner = Planner(cfg, self.rssm, self.reward, action_dim)

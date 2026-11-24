@@ -59,7 +59,7 @@ def time_variant(cfg: Config, env: Env, replay: Replay, device: torch.device, up
     update_seconds = (time.perf_counter() - start) / updates
 
     state = torch.zeros(1, cfg.state_size, device=device)
-    belief = torch.zeros(1, cfg.belief_size, device=device)
+    belief = torch.zeros(1, agent.model.belief_size, device=device)
     action = torch.zeros(1, env.action_dim, device=device)
     frame = torch.zeros(1, 3, 64, 64, dtype=torch.uint8, device=device)
 
