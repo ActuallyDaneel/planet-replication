@@ -7,6 +7,10 @@ export UV_CACHE_DIR="${UV_CACHE_DIR:-/tmp/uv-cache}"
 export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-/tmp/uv-python}"
 export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-/tmp/planet-venv}"
 export UV_LINK_MODE=copy
+# The Renku image has its own Python (3.13) and venv. Its PYTHONPATH or user site-packages would
+# shadow our venv's packages (e.g. a cp313 numpy loaded into our 3.12 interpreter), so drop them.
+unset PYTHONPATH PYTHONHOME VIRTUAL_ENV
+export PYTHONNOUSERSITE=1
 export PATH="$HOME/.local/bin:$PATH"
 # pip --user may install uv under a different user base (PYTHONUSERBASE), so add that too.
 if command -v python3 >/dev/null 2>&1; then
