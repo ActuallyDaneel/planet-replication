@@ -45,12 +45,14 @@ else
     if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null && command -v apt-get >/dev/null 2>&1; then
         sudo apt-get update -qq && sudo apt-get install -y -qq libegl1 libgl1 libosmesa6 >/dev/null
     else
-        # No root: OSMesa from conda-forge into /tmp, found through LD_LIBRARY_PATH in renku_env.sh.
+        # No root: Mesa (software EGL) plus the glvnd GL libraries from conda-forge into /tmp,
+        # wired up through LD_LIBRARY_PATH and __EGL_VENDOR_LIBRARY_FILENAMES in renku_env.sh.
         if [ ! -x /tmp/micromamba/bin/micromamba ]; then
             mkdir -p /tmp/micromamba
             curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C /tmp/micromamba bin/micromamba
         fi
-        /tmp/micromamba/bin/micromamba create -y -q -p /tmp/mesa -c conda-forge mesalib >/dev/null
+        /tmp/micromamba/bin/micromamba create -y -q -p /tmp/mesa -c conda-forge \
+            mesalib libglvnd libopengl libgl >/dev/null
         source scripts/renku_env.sh
     fi
     if render_ok egl; then echo "   EGL works now"

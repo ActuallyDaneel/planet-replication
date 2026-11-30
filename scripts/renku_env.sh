@@ -16,8 +16,14 @@ export PATH="$HOME/.local/bin:$PATH"
 if command -v python3 >/dev/null 2>&1; then
     export PATH="$(python3 -m site --user-base 2>/dev/null)/bin:$PATH"
 fi
-# The CPU renderer from conda-forge, if renku_setup.sh had to install it.
+# The CPU renderer from conda-forge, if renku_setup.sh had to install it: EGL on Mesa's software
+# rasterizer (llvmpipe). Mesa >= 25.1 has no OSMesa, and the GPU (a MIG slice) cannot render, so
+# EGL is pinned to the Mesa vendor; otherwise glvnd picks the NVIDIA driver and fails.
 if [ -d /tmp/mesa/lib ]; then
     export LD_LIBRARY_PATH="/tmp/mesa/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    if [ -f /tmp/mesa/share/glvnd/egl_vendor.d/50_mesa.json ]; then
+        export __EGL_VENDOR_LIBRARY_FILENAMES=/tmp/mesa/share/glvnd/egl_vendor.d/50_mesa.json
+        export MUJOCO_GL=egl PYOPENGL_PLATFORM=egl
+    fi
 fi
 ROOT="${ABLATION_ROOT:-runs/ablation}"
