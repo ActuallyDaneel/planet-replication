@@ -11,7 +11,16 @@ df -h . /tmp | sed 's/^/   /'
 
 echo "== uv"
 if ! command -v uv >/dev/null 2>&1; then
-    python3 -m pip install --user --quiet uv 2>/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
+    # Wherever the install lands (pip --user base, a conda/venv bin, or ~/.local/bin), put it on PATH.
+    python3 -m pip install --user --quiet uv 2>/dev/null \
+        || python3 -m pip install --quiet uv 2>/dev/null \
+        || curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="$HOME/.local/bin" sh
+    export PATH="$(python3 -m site --user-base)/bin:$(dirname "$(command -v python3)"):$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+    hash -r
+fi
+if ! command -v uv >/dev/null 2>&1; then
+    echo "   uv installed but not found on PATH. Locations checked: $PATH" >&2
+    exit 1
 fi
 uv --version
 

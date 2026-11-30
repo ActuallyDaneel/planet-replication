@@ -8,6 +8,10 @@ export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-/tmp/uv-python}"
 export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-/tmp/planet-venv}"
 export UV_LINK_MODE=copy
 export PATH="$HOME/.local/bin:$PATH"
+# pip --user may install uv under a different user base (PYTHONUSERBASE), so add that too.
+if command -v python3 >/dev/null 2>&1; then
+    export PATH="$(python3 -m site --user-base 2>/dev/null)/bin:$PATH"
+fi
 # The CPU renderer from conda-forge, if renku_setup.sh had to install it.
 if [ -d /tmp/mesa/lib ]; then
     export LD_LIBRARY_PATH="/tmp/mesa/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
