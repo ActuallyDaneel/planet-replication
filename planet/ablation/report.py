@@ -17,14 +17,16 @@ from pathlib import Path
 
 import numpy as np
 
-from .grid import (FULL, PAPER, SEEDS, SETTINGS, SMOKE, TASKS, TUNE_TASK, VARIANTS, Scale, eval_returns,
-                   final_dir, run_state, selection, tune_dir)
+from .grid import (DIAGNOSTICS, DROPPED, FULL, PAPER, SEEDS, SETTINGS, SMOKE, TASKS, TUNE_TASK, VARIANTS, Scale,
+                   diag_dir, eval_returns, final_dir, run_state, selection, tune_dir, tune_score)
 
 LABELS = {
     "rssm": "RSSM (PlaNet)",
     "ssm": "SSM, purely stochastic",
     "det_paper": "Deterministic, no sampling, no KL",
     "det_mean": "Deterministic, no sampling, KL kept",
+    "det_mean_nofree": "Deterministic, KL kept, no free nats",
+    "det_mse": "Deterministic, squared error on the means, no free nats",
 }
 
 
@@ -79,8 +81,10 @@ def tuning_section(root: Path, scale: Scale) -> list[str]:
              f"Score: the mean of the final 10-episode evaluation and the periodic evaluations from the last "
              f"{scale.tune_window} episodes. The paper's setting is {PAPER} and wins ties.", "",
              "| Model | " + " | ".join(SETTINGS) + " | Chosen |", "|---|" + "---|" * (len(SETTINGS) + 1)]
-    for variant in VARIANTS:
+    for variant in [*VARIANTS, *DROPPED]:
         chosen, scores = selection(root, variant, scale)
+        if variant in DROPPED:
+            chosen = None
         cells = []
         for setting, score in scores.items():
             state = run_state(tune_dir(root, variant, setting))
@@ -90,7 +94,39 @@ def tuning_section(root: Path, scale: Scale) -> list[str]:
                 cells.append("diverged")
             else:
                 cells.append(f"**{score:.0f}**" if setting == chosen else f"{score:.0f}")
-        lines.append(f"| {LABELS[variant]} | " + " | ".join(cells) + f" | {chosen or 'waiting'} |")
+        status = "dropped" if variant in DROPPED else chosen or "waiting"
+        lines.append(f"| {LABELS[variant]} | " + " | ".join(cells) + f" | {status} |")
+    if DROPPED:
+        lines += ["", "Dropped models get no final runs: with no KL loss nothing trains the prior that the "
+                      "planner imagines with, so the model cannot plan by construction (findings.md)."]
+    return lines + [""]
+
+
+def diagnostics_section(root: Path, scale: Scale) -> list[str]:
+    """Why does the deterministic model fail? One run each, scored like the tuning runs."""
+    lines = [f"## Diagnostics on {TUNE_TASK}, seed 100, {PAPER}, {scale.tune_episodes} episodes", "",
+             "Same score as the tuning table. Reward error from the final evaluation's imagination test: the "
+             "filtered column uses the real frames, a floor; step k is k imagined steps ahead. The KL and the "
+             "prior's std are means over the last 25 episodes.", "",
+             "| Model | Score | Filtered | Step 1 | Step 12 | KL | Prior std |", "|---|---|---|---|---|---|---|"]
+    rows = [("det_mean (tuning run)", tune_dir(root, "det_mean", PAPER))]
+    rows += [(LABELS[name], diag_dir(root, name)) for name in DIAGNOSTICS]
+    for label, logdir in rows:
+        score = tune_score(logdir, scale)
+        if score is None:
+            lines.append(f"| {label} | {run_state(logdir)} | | | | | |")
+            continue
+        prediction = (read_json(logdir / "final_eval.json") or {}).get("prediction")
+        cells = ["–"] * 3
+        if prediction:
+            steps = prediction["mae_by_step"]
+            cells = [f"{prediction['filtered_mae']:.3f}", f"{steps[0]:.3f}", f"{steps[-1]:.3f}"]
+        with (logdir / "metrics.csv").open(newline="") as file:
+            last = list(csv.DictReader(file))[-25:]
+        kl = np.mean([float(row["kl"]) for row in last]) if last and "kl" in last[0] else math.nan
+        std = np.mean([float(row["prior_std"]) for row in last]) if last and "prior_std" in last[0] else math.nan
+        text = "diverged" if score == -math.inf else f"{score:.0f}"
+        lines.append(f"| {label} | {text} | " + " | ".join(cells) + f" | {kl:.2f} | {std:.2f} |")
     return lines + [""]
 
 
@@ -292,6 +328,7 @@ def build_report(root: Path, tasks: list[str], scale: Scale) -> str:
              "Each model is compared at the paper's settings and after the same small tuning budget.", ""]
     if TUNE_TASK in tasks:
         lines += tuning_section(root, scale)
+        lines += diagnostics_section(root, scale)
     for task in tasks:
         lines += results_section(root, task, scale)
     return "\n".join(lines)

@@ -22,6 +22,8 @@ VARIANT_CONFIGS = {
     "ssm": {"model": "ssm"},
     "det_paper": {"mean_only": True, "kl_scale": 0.0},
     "det_mean": {"mean_only": True},
+    "det_mean_nofree": {"mean_only": True, "free_nats": 0.0},
+    "det_mse": {"mean_only": True, "free_nats": 0.0, "unit_std_kl": True},
 }
 
 
@@ -37,7 +39,7 @@ def batch(action_dim=1):
 
 
 def test_variant_flags_in_grid_match_the_configs_tested_here():
-    assert set(grid.VARIANTS) == set(VARIANT_CONFIGS)
+    assert set(grid.FLAGS) == set(VARIANT_CONFIGS)
     assert grid.SETTINGS[grid.PAPER] == ("relu", 1e-3) == (Config().activation, Config().lr)
 
 
@@ -86,6 +88,17 @@ def test_kl_scale_zero_leaves_the_prior_untrained(kl_scale, trained):
     agent.update(*batch())
     gradient = agent.model.rssm.prior_mean.weight.grad
     assert (gradient is not None and gradient.abs().sum() > 0) == trained
+
+
+def test_unit_std_kl_is_half_the_squared_distance_and_ignores_the_stds():
+    """With mean_only the stds are never sampled; inflating them must not switch the transition loss off."""
+    cfg = small(mean_only=True, free_nats=0.0, unit_std_kl=True, jit=False)
+    agent = Agent(cfg, 1, CPU)
+    metrics = agent.update(*batch())
+    assert metrics["kl"].item() > 0
+    std_gradient = agent.model.rssm.prior_std.weight.grad
+    assert std_gradient is None or std_gradient.abs().sum() == 0  # The stds get no gradient from the KL.
+    assert agent.model.rssm.prior_mean.weight.grad.abs().sum() > 0
 
 
 def test_train_writes_milestones_cleans_up_and_does_not_rerun(tmp_path):
@@ -170,24 +183,28 @@ def names(jobs):
 def test_jobs_unlock_in_order_and_tuned_runs_reuse_paper_runs(tmp_path):
     scale, tasks = grid.FULL, list(grid.TASKS)
     jobs = grid.build_jobs(tmp_path, tasks, scale, [])
-    assert sum(job.kind == "train" and " tune " in job.name for job in jobs) == 16
+    assert sum(job.kind == "train" and " tune " in job.name for job in jobs) == 12  # det_paper dropped.
+    diagnostics = [job for job in jobs if " diag " in job.name]
+    assert [job.name for job in jobs[:2]] == [job.name for job in diagnostics]  # They run first.
+    assert "--unit-std-kl" in diagnostics[1].arguments and "--free-nats" in diagnostics[1].arguments
     assert not any("tuned" in name or "cheetah" in name for name in names(jobs))  # Waiting for tuning.
-    assert sum(" paper " in name for name in names(jobs)) == 12
+    assert sum(" paper " in name for name in names(jobs)) == 9
 
     for variant in grid.VARIANTS:
         for setting in grid.SETTINGS:
-            # rssm's best is the paper setting; ssm prefers ELU; det_paper diverges everywhere but one.
+            # rssm's best is the paper setting; ssm prefers ELU; det_mean diverges everywhere but one.
             score = {"rssm": {grid.PAPER: 800}, "ssm": {"elu_3e-4": 500}}.get(variant, {}).get(setting, 100)
-            diverged = variant == "det_paper" and setting != "relu_3e-4"
+            diverged = variant == "det_mean" and setting != "relu_3e-4"
             finish(grid.tune_dir(tmp_path, variant, setting), score, [(210, score), (250, score)], diverged)
     chosen = {variant: grid.selection(tmp_path, variant, scale)[0] for variant in grid.VARIANTS}
-    assert chosen == {"rssm": grid.PAPER, "ssm": "elu_3e-4", "det_paper": "relu_3e-4", "det_mean": grid.PAPER}
+    assert chosen == {"rssm": grid.PAPER, "ssm": "elu_3e-4", "det_mean": "relu_3e-4"}
 
     jobs = grid.build_jobs(tmp_path, tasks, scale, [])
-    finals = [job for job in jobs if job.kind == "train" and " tune " not in job.name]
+    finals = [job for job in jobs if job.kind == "train" and " tune " not in job.name and " diag " not in job.name]
     assert len({job.logdir for job in finals}) == len(finals)  # Nothing trained twice.
-    # Per task: 12 paper runs, plus 3 seeds for each of the 2 variants whose best is not the paper's.
-    assert len(finals) == 2 * (12 + 6)
+    # Per task: 9 paper runs, plus 3 seeds for each of the 2 variants whose best is not the paper's.
+    assert len(finals) == 2 * (9 + 6)
+    assert not any("det_paper" in job.name for job in jobs)
     assert sum(job.kind == "analysis" for job in jobs) == len(finals)
     tuned_ssm = [job for job in jobs if "tuned ssm" in job.name and job.task == "cartpole_swingup"]
     assert len(tuned_ssm) == 3 and "--activation elu --lr 0.0003" in " ".join(tuned_ssm[0].arguments)
@@ -202,8 +219,11 @@ def test_tuning_score_uses_final_and_late_periodic_evaluations(tmp_path):
 def test_report_builds_with_partial_results(tmp_path):
     finish(grid.final_dir(tmp_path, "cartpole_swingup", "rssm", grid.PAPER, 0), 800.0)
     finish(grid.final_dir(tmp_path, "cartpole_swingup", "ssm", grid.PAPER, 0), 0.0, diverged=True)
+    finish(grid.tune_dir(tmp_path, "det_paper", grid.PAPER), 150.0, [(250, 150.0)])
+    finish(grid.diag_dir(tmp_path, "det_mse"), 400.0, [(250, 400.0)])
     text = build_report(tmp_path, ["cartpole_swingup"], grid.FULL)
     assert "800 ± 0 (1/3 seeds)" in text and "diverged" in text
+    assert "| dropped |" in text and "| 400 |" in text  # det_paper's row, and det_mse's diagnostic score.
 
 
 def test_report_writes_tables_for_plots(tmp_path):

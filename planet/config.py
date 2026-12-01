@@ -42,6 +42,10 @@ class Config:
     # Loss and optimizer
     kl_scale: float = 1.0  # 0 switches the KL loss off, which leaves the prior untrained.
     free_nats: float = 3.0
+    # The KL with both stds fixed to 1, which is half the squared distance between the prior and posterior
+    # means: the transition loss of a plain deterministic model. With mean_only the learned stds are never
+    # sampled, so nothing stops them growing until the KL falls under free_nats and the prior stops training.
+    unit_std_kl: bool = False
     reward_scale: float = 10.0  # Official code default; the paper does not state it.
     lr: float = 1e-3
     adam_eps: float = 1e-4

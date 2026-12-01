@@ -15,15 +15,26 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# Each model is RSSM plus at most two flags. det_paper is the reading of the paper's
-# deterministic baseline with no sampling and no KL loss. det_mean keeps the KL loss and only
-# removes sampling, which isolates the effect of randomness itself.
+# Each model is RSSM plus a few flags. det_mean removes sampling and keeps everything else, as the
+# official code's mean_only flag does; it is the paper's deterministic baseline.
 VARIANTS = {
     "rssm": [],
     "ssm": ["--model", "ssm"],
-    "det_paper": ["--mean-only", "--kl-scale", "0"],
     "det_mean": ["--mean-only"],
 }
+# Tuned on cartpole, then dropped (see findings.md). With no KL loss nothing trains the prior, and the
+# planner imagines only through the prior, so this model cannot plan by construction. Its tuning runs
+# stay on disk and in the report; nothing more is run for it.
+DROPPED = {
+    "det_paper": ["--mean-only", "--kl-scale", "0"],
+}
+# One cartpole run each at the paper's setting and the tuning seed, to find why det_mean fails.
+# det_mean's KL settles under the 3 free nats, so its prior gets almost no gradient.
+DIAGNOSTICS = {
+    "det_mean_nofree": ["--mean-only", "--free-nats", "0"],  # Free nats only.
+    "det_mse": ["--mean-only", "--free-nats", "0", "--unit-std-kl"],  # Plain squared error on the means.
+}
+FLAGS = {**VARIANTS, **DROPPED, **DIAGNOSTICS}
 # The paper's setting is first, so it wins ties.
 SETTINGS = {
     "relu_1e-3": ("relu", 1e-3),
@@ -96,6 +107,10 @@ def tune_dir(root: Path, variant: str, setting: str) -> Path:
     return root / TUNE_TASK / "tune" / variant / setting
 
 
+def diag_dir(root: Path, name: str) -> Path:
+    return root / TUNE_TASK / "diag" / name / PAPER
+
+
 def final_dir(root: Path, task: str, variant: str, setting: str, seed: int) -> Path:
     return root / task / "final" / variant / setting / f"seed{seed}"
 
@@ -110,7 +125,7 @@ def train_arguments(task: str, variant: str, setting: str, seed: int, logdir: Pa
         "--activation", activation, "--lr", str(lr), "--compress-episodes",
         # Episodes and the optimizer are kept (about 45 MB per cartpole run, 250 MB per cheetah run),
         # so a finished run can later be extended to more episodes.
-        "--eval-episodes", str(EVAL_EPISODES), *VARIANTS[variant],
+        "--eval-episodes", str(EVAL_EPISODES), *FLAGS[variant],
     ]
     if milestones:
         arguments += ["--eval-milestones", milestones]
@@ -166,6 +181,15 @@ def build_jobs(root: Path, tasks: list[str], scale: Scale, extra: list[str]) -> 
     chosen = {variant: selection(root, variant, scale)[0] for variant in VARIANTS}
 
     if TUNE_TASK in tasks:
+        # First: they decide how to read det_mean's results, and take 2 runs.
+        for name in DIAGNOSTICS:
+            logdir = diag_dir(root, name)
+            jobs.append(Job(
+                f"{TUNE_TASK} diag {name} {PAPER}", logdir,
+                train_arguments(TUNE_TASK, name, PAPER, TUNE_SEED, logdir, scale.tune_episodes,
+                                scale.milestones(scale.tune_episodes), scale, extra),
+                "train", TUNE_TASK, scale.tune_episodes,
+            ))
         for setting in SETTINGS:
             for variant in VARIANTS:
                 logdir = tune_dir(root, variant, setting)

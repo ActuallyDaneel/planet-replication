@@ -59,10 +59,10 @@ everything. The two `bash scripts/...` commands do it for themselves.
 uv run --frozen python -m planet.ablation --smoke --root runs/ablation_smoke --workers 4
 ```
 
-This runs the **entire experiment in miniature**: all 112 jobs (every model, tuning, both conditions, both tasks,
-the analyses and the report), each a few seconds long. It took 7 minutes on an RTX 3060.
+This runs the **entire experiment in miniature**: every job (every model, tuning, diagnostics, both conditions,
+both tasks, the analyses and the report), each a few seconds long. It took 7 minutes on an RTX 3060.
 
-**Check:** the last line must say `FINISHED. 112 of 112 jobs done.` If any line says `FAILED`, send
+**Check:** the last line must say `FINISHED. N of N jobs done.`, with the same number twice (about 100). If any line says `FAILED`, send
 `runs/ablation_smoke/runner.log` to the team. Optionally look at `runs/ablation_smoke/report.md` to see what the final
 report will look like (the numbers are meaningless at this size).
 
@@ -143,7 +143,8 @@ Rules the runner follows on its own:
 
 It works through the jobs in this order, so stopping early still leaves complete results:
 
-1. 16 tuning runs on cartpole.
+1. 2 diagnostic runs on cartpole (why the deterministic model fails; see [findings.md](findings.md)), then the
+   12 tuning runs.
 2. Cartpole finals, seed 0 of every model in both conditions, then seed 1, then seed 2.
 3. Cheetah, which takes the longest and comes last.
 
@@ -437,8 +438,10 @@ cheetah easier, it would also affect the 686 against 662 in the verification sec
 
 Tests the paper's claim that both the stochastic and the deterministic parts of the RSSM are necessary (Section 5,
 Figure 4), when every model gets the same small tuning budget instead of PlaNet's own settings. It compares RSSM,
-a purely stochastic SSM, and two deterministic models: one without sampling or KL loss, and one without sampling
-only. The design and run matrix are in [plan.md](plan.md); how to run it is in
+a purely stochastic SSM, and a deterministic model without sampling (`det_mean`, the official code's `mean_only`).
+A second deterministic model without the KL loss (`det_paper`) was tuned and then dropped, because nothing trains
+its prior, so it cannot plan; two diagnostic runs test why `det_mean` fails. What the runs have shown so far is in
+[findings.md](findings.md). The design and run matrix are in [plan.md](plan.md); how to run it is in
 [Running the ablation: step by step](#running-the-ablation-step-by-step).
 
 **What is recorded.** Each run folder (`runs/ablation/<task>/tune/<model>/<setting>/` or
@@ -462,7 +465,7 @@ At the root, `report.md` has the tables. The CSVs are made for plotting:
 - `metrics_all.csv`: every episode of every run.
 
 New training flags, all off by default so earlier runs are unchanged: `--model ssm`, `--activation elu`, `--mean-only`,
-`--kl-scale`, `--eval-episodes`, `--eval-milestones 50,100`, `--compress-episodes` and `--cleanup`.
+`--kl-scale`, `--unit-std-kl`, `--eval-episodes`, `--eval-milestones 50,100`, `--compress-episodes` and `--cleanup`.
 
 ## Layout
 

@@ -67,7 +67,11 @@ class Agent:
         # Unit-variance Gaussians. Constant terms are dropped as they have no gradient.
         image_loss = 0.5 * (reconstruction.float() - images).square().sum((1, 2, 3)).mean()
         reward_loss = 0.5 * (model.reward(features).squeeze(-1) - rewards).square().mean()
-        kl = gaussian_kl(post_mean, post_std, prior_mean, prior_std)
+        if cfg.unit_std_kl:
+            unit = torch.ones_like(post_std)
+            kl = gaussian_kl(post_mean, unit, prior_mean, unit)
+        else:
+            kl = gaussian_kl(post_mean, post_std, prior_mean, prior_std)
         kl_loss = (kl - cfg.free_nats).clamp(min=0.0).mean()
         loss = image_loss + cfg.reward_scale * reward_loss + cfg.kl_scale * kl_loss
 

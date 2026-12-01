@@ -14,7 +14,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .grid import VARIANTS
+from .grid import DIAGNOSTICS, VARIANTS
 
 RENDER_TEST = (
     "from planet.env import Env\n"
@@ -105,7 +105,7 @@ def main() -> None:
         print("Smoke training, each model at smoke size on the GPU", flush=True)
         env = child_env(**({"MUJOCO_GL": backend} if backend and os.name != "nt" else {}))
         with tempfile.TemporaryDirectory() as directory:
-            for variant, flags in VARIANTS.items():
+            for variant, flags in {**VARIANTS, **DIAGNOSTICS}.items():
                 for activation in ("relu", "elu"):
                     logdir = Path(directory) / f"{variant}_{activation}"
                     start = time.perf_counter()

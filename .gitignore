@@ -21,3 +21,5 @@ runs/ablation_smoke/
 runs/pilot/
 runs/realsize/
 *.tmp
+
+*.csv
