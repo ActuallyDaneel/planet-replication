@@ -1,0 +1,437 @@
+% =====================================================================
+% REPRODUCIBILITY PROJECT REPORT -- TEMPLATE (TMLR style)
+% ---------------------------------------------------------------------
+% * Main content: 8 to 12 pages, from the title to the end of the
+%   Conclusion. The Member Contributions and AI Use Disclosure
+%   statements, the references and the appendix do NOT count towards
+%   this limit.
+% * Do not modify the style files (tmlr.sty, tmlr.bst, fancyhdr.sty),
+%   the font size or the margins.
+% * The blue boxes contain guidance on what to write in each section.
+%   Set \showguidancefalse below to hide them all, and delete them
+%   (together with the placeholder text) before you submit.
+% =====================================================================
+
+\documentclass[10pt]{article} % For LaTeX2e
+% The [preprint] option shows the authors and removes mentions of TMLR.
+% Do not use the default (anonymous) or [accepted] options for this report.
+\usepackage[preprint]{tmlr}
+
+% Optional math commands from https://github.com/goodfeli/dlbook_notation.
+\input{math_commands.tex}
+
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{graphicx}   % \includegraphics for figures
+\usepackage{booktabs}   % \toprule, \midrule, \bottomrule for tables
+\usepackage{xcolor}
+\usepackage{environ}
+\usepackage[most]{tcolorbox}
+
+% ---------------------------------------------------------------------
+% Guidance boxes. Switch to \showguidancefalse to hide all of them.
+% ---------------------------------------------------------------------
+\newif\ifshowguidance
+\showguidancetrue
+% \showguidancefalse
+
+\definecolor{guidecolor}{RGB}{30,30,190}
+\NewEnviron{guidance}{%
+  \ifshowguidance
+    \begin{tcolorbox}[enhanced, breakable, colback=guidecolor!5,
+      colframe=guidecolor!60, boxrule=0.5pt, arc=2pt,
+      left=6pt, right=6pt, top=4pt, bottom=4pt,
+      fontupper=\small\color{guidecolor!80!black}]
+      \textbf{Guidance.} \BODY
+    \end{tcolorbox}
+  \fi}
+
+% Placeholder text to be replaced by the group.
+\newcommand{\todo}[1]{{\color{red}[#1]}}
+
+% ---------------------------------------------------------------------
+
+\title{[Re] Title of the Original Paper}
+
+% Replace with the names, e-mail addresses and affiliations of all group
+% members. Use one \AND between two consecutive members.
+
+\author{\name Group member 1 \email member1@uzh.ch \\
+      \addr Student ID
+      \AND
+      \name Group member 2 \email member2@uzh.ch \\
+      \addr Student ID
+      \AND
+      \name Group member 3 \email member3@uzh.ch \\
+      \addr Student ID
+      \AND
+      \name Group member 4 \email member4@uzh.ch \\
+      \addr Student ID}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\todo{One paragraph of about 150 to 250 words. State the paper you reproduce,
+the claims you test, what you did, and whether your results support these claims.}
+\end{abstract}
+
+\begin{guidance}
+The title starts with ``[Re]'' followed by the title of the original paper. The
+abstract should let a reader know, in one paragraph, (i) which paper you study,
+(ii) which of its claims you test, (iii) how you test them (authors' code or your
+own implementation, which environments), and (iv) your main conclusion: are the
+claims supported, partially supported, or not supported by your experiments?
+\end{guidance}
+
+
+\section{Introduction}
+\label{sec:intro}
+
+\begin{guidance}
+Indicative length: about 1 page. Answer the following questions, in this order.
+\begin{itemize}
+  \item \emph{Context.} What problem does the original paper address
+  \citep{original}, and why does it matter? Introduce the reinforcement learning
+  setting in words (e.g., online or offline RL, model-free or model-based,
+  single- or multi-agent).
+  \item \emph{Original contribution.} What do the authors propose, and what do
+  they claim it achieves? Keep this short: the precise claims come in
+  Section~\ref{sec:scope}.
+  \item \emph{Your work.} What does your report do? Summarize your approach and
+  your main findings in a few sentences.
+  \item \emph{Roadmap (optional).} One or two sentences describing the
+  organization of the report.
+\end{itemize}
+Cite the original paper with \texttt{\textbackslash citet} when the authors are
+part of the sentence, as in ``\citet{original} propose \dots'', and with
+\texttt{\textbackslash citep} otherwise. Add all references to \texttt{main.bib}.
+\end{guidance}
+
+\todo{Your introduction.}
+
+
+\section{Scope of reproducibility}
+\label{sec:scope}
+
+
+\begin{guidance}
+Indicative length: about half a page. This section is the backbone of the
+report: every experiment in Section~\ref{sec:results} should test one of the
+claims listed here.
+\begin{itemize}
+  \item State the central claims of the original paper that you investigate.
+  A good claim is \emph{precise} and \emph{testable}: ``Algorithm A reaches a
+  higher average return than PPO on HalfCheetah after 1M environment steps''
+  is testable, whereas ``Algorithm A is better'' is not.
+  \item Use the paper's own numbers, figures or tables to make each claim
+  concrete, and give the reference (e.g., ``Table~2 of the original paper'').
+  \item If you only test part of the paper (e.g., a subset of environments
+  because of compute limits), say so and explain why.
+\end{itemize}
+\end{guidance}
+
+\todo{Short introduction to the claims.} The claims we investigate are the following.
+\begin{itemize}
+  \item \textbf{Claim 1:} \todo{precise and testable statement}.
+  \item \textbf{Claim 2:} \todo{precise and testable statement}. (optional)
+  \item \textbf{Claim 3:} \todo{precise and testable statement}. (optional)
+\end{itemize}
+
+\section{Methodology}
+\label{sec:method}
+
+
+\begin{guidance}
+Indicative length: 2 to 3 pages. Another student should be able to repeat
+your experiments from this section alone and obtain your results. Start with one paragraph describing your overall approach: did you use the authors' code, extend it, or
+re-implement the method from the paper? What was available (code, checkpoints,
+hyperparameters), and what was missing? The machine learning reproducibility
+checklist of \citet{pineau2021improving} is a useful list of what to report.
+\end{guidance}
+
+\todo{Overall approach.}
+
+\subsection{Algorithm and model descriptions}
+
+\begin{guidance}
+Describe the method in your own words, with enough detail to make the report
+self-contained: the RL problem (states, actions, rewards, discount, horizon),
+the learning objective, the main update rules, and the architecture of the
+networks (policy, value function, model). Introduce your notation before using
+it. Pseudo-code is welcome if it clarifies the method. Also describe the
+baselines you compare with.
+\end{guidance}
+
+\todo{Algorithm and model descriptions.}
+
+\subsection{Environments and datasets}
+
+\begin{guidance}
+For each environment, give its name and \emph{exact version} (e.g.,
+Gymnasium~0.29, \texttt{HalfCheetah-v4}), the observation and action spaces,
+the reward, the episode length, and any wrapper or preprocessing (frame
+stacking, observation normalization, reward scaling, action repeat). For
+offline RL, also describe the datasets. Non reported differences here are a frequent
+source of non-reproducibility, so please be precise.
+\end{guidance}
+
+\todo{Environments and datasets.}
+
+\subsection{Hyperparameters}
+
+\begin{guidance}
+Explain how you chose the hyperparameters: taken from the paper, from the
+authors' code, or tuned by you (then report the search space, the search method
+and the budget). Report the final values in a table, such as
+Table~\ref{tab:hyperparameters}, and put long tables in the appendix. Flag any
+hyperparameter that was not reported in the original paper.
+\end{guidance}
+
+\begin{table}[t]
+\caption{Hyperparameters used in our experiments (example layout).}
+\label{tab:hyperparameters}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{Hyperparameter} & \textbf{Value} & \textbf{Source} \\
+\midrule
+Learning rate            & \todo{value} & \todo{paper / code / tuned} \\
+Discount factor $\gamma$ & \todo{value} & \todo{paper / code / tuned} \\
+Batch size               & \todo{value} & \todo{paper / code / tuned} \\
+Number of environment steps & \todo{value} & \todo{paper / code / tuned} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\todo{Hyperparameters.}
+
+\subsection{Experimental setup and code}
+
+\begin{guidance}
+Describe the evaluation protocol: the number of independent runs (seeds),
+how and how often the policy is evaluated (number of evaluation episodes,
+deterministic or stochastic policy), the metrics you report, and how you
+summarize uncertainty (e.g., mean with 95\% confidence intervals, or
+interquartile mean with bootstrap intervals). RL results are notoriously
+sensitive to random seeds, so use as many seeds as your budget allows and never
+report a single run; see \citet{henderson2018deep} and \citet{agarwal2021deep}
+for good practice. Give the link to your code repository and say what it
+contains (scripts, configuration files, instructions to reproduce each figure).
+\end{guidance}
+
+\todo{Experimental setup.} Our code is available at \todo{link to the repository}.
+
+\subsection{Computational requirements}
+
+\begin{guidance}
+Report the hardware (CPU and GPU models), the wall-clock time of one run, and
+the total compute used for the whole project (e.g., in GPU hours). If you had
+to reduce the scale of the experiments (fewer seeds, fewer environment steps,
+fewer environments), say so here and explain the impact on your conclusions.
+\end{guidance}
+
+\todo{Computational requirements.}
+
+
+\section{Results}
+\label{sec:results}
+
+
+\begin{guidance}
+Indicative length: 3 to 4 pages. Start with a few sentences summarizing
+your main finding. Then present the results claim by claim, in the order of
+Section~\ref{sec:scope}. Report facts here and keep the interpretation for
+Section~\ref{sec:discussion}.
+\end{guidance}
+
+\todo{Summary of the main results.}
+
+\subsection{Results reproducing the original paper}
+
+\begin{guidance}
+Use one paragraph (or subsubsection) per claim. For each claim, describe the
+experiment, present the result in a figure or table, compare it with the
+number reported in the original paper (see Table~\ref{tab:comparison}), and
+conclude whether your result \emph{supports}, \emph{partially supports}, or
+\emph{does not support} the claim. Every figure and table must be referenced
+and discussed in the text, and figures must have labeled axes, a legend, and a
+caption stating the number of seeds and what the shaded areas or error bars
+represent (see Figure~\ref{fig:learning-curves}).
+\end{guidance}
+
+\paragraph{Claim 1.} \todo{Experiment, result, comparison and verdict.}
+
+\paragraph{Claim 2. (optional)} \todo{Experiment, result, comparison and verdict.}
+\paragraph{Claim 2. (optional)} \todo{Experiment, result, comparison and verdict.}
+
+\begin{table}[t]
+\caption{Comparison between the original and the reproduced results (example
+layout). We report the mean return and the 95\% confidence interval over
+\todo{N} seeds.}
+\label{tab:comparison}
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Environment} & \textbf{Original} & \textbf{Ours} & \textbf{Claim supported?} \\
+\midrule
+\todo{Env 1} & \todo{value} & \todo{value $\pm$ CI} & \todo{yes / partially / no} \\
+\todo{Env 2} & \todo{value} & \todo{value $\pm$ CI} & \todo{yes / partially / no} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{figure}[t]
+\begin{center}
+% Replace the box below with your figure, e.g.:
+% \includegraphics[width=0.8\linewidth]{figures/learning_curves.pdf}
+\fbox{\rule[-.5cm]{0cm}{4cm} \rule[-.5cm]{8cm}{0cm}}
+\end{center}
+\caption{Learning curves on \todo{environment} (example caption). Solid lines
+show the mean return over \todo{N} seeds and shaded areas the 95\% confidence
+interval.}
+\label{fig:learning-curves}
+\end{figure}
+
+\subsection{Results beyond the original paper}
+
+\begin{guidance}
+Optional but strongly encouraged. Present any experiment that goes beyond the
+original paper: additional environments or baselines, ablations of components
+of the method, sensitivity to hyperparameters or random seeds, robustness to
+changes in the environment, or tests of assumptions made by the authors.
+Explain the question each experiment answers.
+\end{guidance}
+
+\todo{Additional experiments.}
+
+\section{Discussion}
+\label{sec:discussion}
+
+
+
+\begin{guidance}
+Indicative length: 1 to 1.5 pages. Interpret your results. Overall, do they
+support the claims of the original paper? When your results differ, what are
+the possible explanations (missing details in the paper, implementation
+differences, hyperparameters, compute limits, randomness, etc.)? Be honest about the
+strengths and weaknesses of your own study: a well-documented failure to
+reproduce a claim is a valid and useful result.
+\end{guidance}
+
+\todo{Discussion of the results.}
+
+\subsection{What was easy}
+
+\begin{guidance}
+Which parts of the original work were easy to reproduce, and why (e.g., clean
+and documented code, clear description of the algorithm, all hyperparameters
+reported)? Be precise, and keep it focused on the main points. 
+\end{guidance}
+
+\todo{What was easy.}
+
+\subsection{What was difficult}
+
+\begin{guidance}
+Which parts were difficult, and why (e.g., missing hyperparameters, unclear
+implementation details, deprecated dependencies, prohibitive compute)? Do not
+blame the authors: describe the difficulty factually and say how you dealt
+with it. This is useful feedback for future authors and readers. 
+\end{guidance}
+
+\todo{What was difficult.}
+
+\subsection{Communication with the original authors}
+
+\begin{guidance}
+If you contacted the authors, summarize what you asked and what they answered.
+If you did not contact them, simply say so.
+\end{guidance}
+
+\todo{Communication with the original authors.}
+
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+\begin{guidance}
+Indicative length: about half a page. Recall what you did and your main
+findings, the main limitations of your study, and what you would do next with
+more time or compute. Do not introduce new results here.
+\end{guidance}
+
+\todo{Conclusion.}
+
+% ---------------------------------------------------------------------
+% END OF MAIN CONTENT (8--12 pages). Everything below does not count
+% towards the page limit.
+% ---------------------------------------------------------------------
+
+\subsubsection*{Member Contributions}
+
+\begin{guidance}
+This statement is mandatory. Describe the contribution of each group member to
+the project, e.g., literature review, understanding of the original paper,
+implementation, running the experiments, analysis of the results, and writing
+of the report. Indicate who was responsible for each part of the code and of
+the report. All group members must have read this statement.
+\end{guidance}
+
+\begin{itemize}
+    \item \textbf{Group member 1:} \todo{contributions}
+    \item \textbf{Group member 2:} \todo{contributions}
+    \item \textbf{Group member 3:} \todo{contributions}
+    \item \textbf{Group member 4:} \todo{contributions}
+\end{itemize}
+
+\subsubsection*{AI Use Disclosure}
+
+\begin{guidance}
+This statement is mandatory. State whether you used generative AI tools (e.g.,
+ChatGPT, Claude, Gemini, GitHub Copilot, or AI-based translation and grammar
+tools) at any stage of the project. If you did, specify for each use:
+\begin{itemize}
+  \item which tool you used;
+  \item what you used it for, e.g., understanding the original paper, literature
+  search, writing or debugging code, generating plotting scripts, or writing,
+  editing or translating parts of the report (name the sections);
+  \item how you checked its output (e.g., code tests, comparison with the
+  paper, manual proofreading).
+\end{itemize}
+The group remains fully responsible for the correctness of the code, the
+results and the text, including any part produced with the help of AI tools.
+If you did not use any AI tool, write ``We did not use generative AI tools in
+this project.''
+\end{guidance}
+
+\todo{AI use disclosure.}
+
+\subsubsection*{Acknowledgments}
+
+\todo{Optional. Thank anyone who helped you, e.g., the original authors if they
+answered your questions.}
+
+\bibliography{main}
+\bibliographystyle{tmlr}
+
+\appendix
+
+
+\section{Additional results}
+\label{appx:additional-results}
+
+\begin{guidance}
+The appendix does not count towards the page limit. Use it for full
+hyperparameter tables, additional learning curves (e.g., per environment or
+per seed), extra ablations, and implementation details. The main text must be
+understandable without the appendix: refer to the appendix from the main text
+when relevant.
+\end{guidance}
+
+\todo{Additional results.}
+
+\end{document}

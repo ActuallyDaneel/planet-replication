@@ -1,6 +1,9 @@
+# Python environments and caches.
 .venv/
+.venv-report/
 __pycache__/
 .pytest_cache/
+.ipynb_checkpoints/
 
 # Trained models are shared as a GitHub release, not committed.
 *.pt
@@ -22,4 +25,29 @@ runs/pilot/
 runs/realsize/
 *.tmp
 
+# Ablation results (6 GB) are shared as an archive, not committed.
+ablation_results/
+*.tar.gz
+
+# CSVs are large or regenerated (the report's data/ is rebuilt by report/scripts/analyze.py).
 *.csv
+report/data/
+
+# LaTeX build files, in the report and the template. The .tex, .bib, style files, figures,
+# tables and the compiled main.pdf stay tracked.
+*.aux
+*.bbl
+*.blg
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+*.lof
+*.lot
+.texpadtmp/
+report/*.log
+tmlr-report-template/*.log
+
+# Office lock files created while a document is open.
+~$*
