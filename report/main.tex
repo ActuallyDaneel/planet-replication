@@ -90,7 +90,7 @@ gap between the RSSM and the deterministic model only from 651 to 646 on cartpol
 The ranking of the three models is the same for every seed, in both conditions and on both tasks. Diagnostic runs
 show that the deterministic model still fails when its transition is trained with a plain squared-error loss,
 and an imagination test traces its failure to poor reward prediction one step ahead. The claim is supported.
-\teammate{one or two sentences on Claim 2.}
+On cartpole, keeping the full RSSM history instead of rebuilding the state from five observations raises 20-step return by 6.96 points during a visual blackout and recovery, against 0.76 with normal vision.
 The paper studies PlaNet's planner settings only with the true simulator. Over 12 planner settings and 3 trained
 models per task, the simulator and the learned model rank the settings alike on cartpole (rank correlation 0.94)
 but not on cheetah (0.41). There, the simulator's best setting, horizon 8, loses 19\% of the return with the
@@ -126,7 +126,7 @@ model. We also add two diagnostic runs that ask \emph{why} the deterministic mod
 (i) the paper's Figure~4 reproduces closely; (ii) equal tuning leaves the gaps and the ranking essentially
 unchanged, and the deterministic agent still scores at random-policy level; and (iii) the failure is not caused by
 how the deterministic transition is trained, and appears as poor reward prediction already one step ahead.
-\teammate{one or two sentences on Claim 2.}
+We also ask when the history carried by a trained RSSM helps control. We shorten that history at a matched point in an episode and measure the cost with and without a temporary loss of vision.
 For Claim 3 we plan with the same CEM planner in the true simulator and in trained models. Settings that rank well
 with perfect dynamics also rank well with the learned model on cartpole, but not on cheetah, where the learned
 model prefers a longer horizon than the simulator.
@@ -156,7 +156,7 @@ panels are not dominated by sparse rewards. At episode 500 the paper's conclusio
 its SSM on cheetah improves only after episode 750.
 
 \begin{itemize}
-  \item \textbf{Claim 2:} \teammate{precise and testable statement, with the paper's numbers and source.}
+  \item \textbf{Claim 2 (history under visual blackout).} On cartpole swingup, the 20-step return advantage of retaining the RSSM state over rebuilding it from the last five observations is larger when vision is withheld for ten decisions than when vision continues. This is our testable extension of the memory argument in \citet[Sec.~3, Fig.~2 and Eq.~4]{original}: recurrence gives the model access to information from earlier states. The paper gives no numerical benchmark for this intervention.
   \item \textbf{Claim 3 (planner settings found with the true simulator suit the learned model).} The paper chose
   CEM because it ``solved all considered tasks when given the true dynamics'' (Section~2). Its only study of the
   planner's hyperparameters, Figure~12 in Appendix~J, plans in the true simulator on cheetah run. The learned agent
@@ -291,6 +291,10 @@ Our code is at \url{https://github.com/swierlik/planet-replication}. It
 contains the port (\texttt{planet/}), the restartable ablation runner (\texttt{planet/ablation/}), unit tests, and
 the scripts that produce every table and figure of this report from the raw results (\texttt{report/scripts/}).
 
+\paragraph{History intervention.} We evaluate three released episode-1,000 RSSM checkpoints on cartpole swingup (training seeds 0--2). Each plays the same ten environment seeds (9100--9109) under four conditions. Each environment seed selects an intervention onset $t$ between decisions 25 and 75. Under full history we carry forward $(h,s)$; under short history we zero both components once before decision $t$ and replay the five preceding observation embeddings with their incoming actions. The simulator continues from its current state. We cross this intervention with normal vision or a blackout: from $t$ through $t+9$ the agent propagates the prior in Eq.~(1) using its previous action and replans with CEM. Filtering resumes at $t+10$. We match random draws by environment seed, step and operation, and check that images, actions and rewards agree exactly before $t$.
+
+Let $W$ be return from $t$ through $t+19$, covering ten decisions during the blackout and ten after vision returns. Within each checkpoint and start we measure the full-minus-short difference under each visual condition. Our primary contrast is the blackout difference minus the normal-vision difference. We average the ten paired contrasts within each checkpoint, then average the three checkpoint means equally.
+
 \subsection{Computational requirements}
 \label{sec:compute}
 
@@ -299,7 +303,7 @@ run took 6.4 hours on cartpole and 8.9 on cheetah, with at most 13.8\,GiB of GPU
 GPU-hours in total (tuning 47, diagnostics 7, final runs 185) and none diverged; our plan had estimated 75--150
 GPU-hours for cartpole alone. We validated the port beforehand on an RTX~4080 Super, where a 1,000-episode cheetah
 run takes 5.3 hours. Compute limited us to 2 tasks, 500 episodes, 3 seeds, and 4 tuning settings chosen on one
-task and seed. \teammate{compute used for Claim 2.}
+task and seed. Claim 2 used existing weights and a single A100 2g.20gb MIG slice. The 120 scored rollouts took 16.4 minutes in total, excluding model loading, pilot runs and three unscored warm-ups.
 Claim 3 ran on one RTX~4080 Super with a Ryzen~7 7800X3D. Training the five further 1,000-episode models took 22.3
 hours (3.9--4.9 each), and the 5.3-hour validation run served as cheetah seed 0. Evaluating the learned models took
 1.2 GPU-hours, and planning in the true simulator 2.9 hours on 12 CPU threads.
@@ -312,7 +316,7 @@ hours (3.9--4.9 each), and the 5.3-hour validation run served as cheetah seed 0.
 At the paper's settings we reproduce its Figure~4: RSSM $\gg$ SSM $\gg$ deterministic, and the deterministic agent
 never beats a random policy. An equal tuning budget changes none of this. The deterministic model also fails when
 its transition is trained with a plain squared error, and it predicts reward poorly already one step ahead.
-\teammate{one sentence on Claim 2.}
+The 20-step benefit of full history grew under blackout in all three checkpoint means.
 Planner settings tuned with the true simulator suit the learned model on cartpole but not on cheetah (Claim 3).
 \teammate{one sentence on Claim 4.}
 
@@ -362,7 +366,7 @@ scores below every RSSM seed. Compared with the paper, our SSM is somewhat lower
 $\approx$425) and higher on cheetah (171 against $\approx$105). On cheetah it varies widely between seeds (144, 144
 and 339), as does the paper's percentile band.
 
-\paragraph{Claim 2.} \teammate{experiment, result, comparison with the paper, and verdict.}
+\paragraph{Claim 2: history under visual blackout.} Supported on average on cartpole. Claim 1b compares the RSSM with a model lacking a deterministic path. Here we keep the trained RSSM and change the history available to it. Section~\ref{sec:history} reports this additional test of the paper's explanation.
 
 \begin{figure}[t]
 \begin{center}
@@ -513,6 +517,59 @@ on its own policy's episodes. The deterministic cheetah barely moves (Appendix~\
 episodes easy to predict and explains its very low floor there.
 
 
+\subsubsection{Does earlier history help when vision is interrupted?}
+\label{sec:history}
+With normal vision, mean window return was 140.43 with the carried state and 139.67 after five-step reconstruction. With blackout the corresponding values were 102.30 and 95.35. From the unrounded paired returns, the history benefits were 0.76 and 6.96 points, giving an interaction of $+6.20$. The three checkpoint means were $+1.86$, $+12.06$ and $+4.69$ (Figure~\ref{fig:claim2memory}). The interaction was positive in 21 of 30 blocks and ranged from $-18.00$ to $+45.62$. Over the whole episode the mean interaction was $+22.25$, with seed means of $+33.29$, $+37.48$ and $-4.03$. Agreement across checkpoint means was therefore specific to the primary window.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/claim2_memory.pdf}
+\caption{History intervention on cartpole swingup. Left: full-history minus short-history return over 20 decisions, averaged over ten matched starts per checkpoint. Right: the additional history benefit under blackout. Dots show individual matched starts and diamonds their checkpoint means. Zero denotes equal history benefits under the two visual conditions.}
+\label{fig:claim2memory}
+\end{figure}
+
+\paragraph{Does one checkpoint account for the effect?}
+Checkpoint 1 shows the largest interaction in Figure~\ref{fig:claim2memory}
+($+12.06$, against $+1.86$ and $+4.69$ for checkpoints 0 and 2).
+Dropping checkpoint 1 reduces the pooled interaction from $+6.20$ to
+$+3.28$ points. Dropping checkpoint 0 or 2 gives $+8.37$ and $+6.96$,
+respectively. We also repeat the calculation after omitting each of the
+ten environment seeds in turn, removing the same start from all three
+checkpoints. The resulting means range from $+4.84$ to $+7.49$.
+The direction therefore survives omission of any one checkpoint or start,
+although the estimated size depends on which checkpoints are included.
+
+\paragraph{When does the history benefit emerge?}
+We decompose the primary 20-decision interaction into the ten decisions
+without visual input and the ten decisions after observations resume.
+The mean interaction is $+4.648$ during the blackout and $+1.555$ during
+recovery, summing to the $+6.20$ interaction over the full window.
+All three checkpoint means are positive during blackout ($+6.55$,
+$+4.68$ and $+2.71$), whereas recovery-period effects vary across
+checkpoints ($-4.69$, $+7.38$ and $+1.98$). Thus, the average interaction
+arises mainly during visual loss, while the additional effect after
+vision returns is smaller and less consistent.
+
+\paragraph{Does longer history improve reward forecasts?}
+We replay the normal-vision, full-history trajectory for each checkpoint and start. From the last frame before blackout ($t-1$), we initialise the same frozen RSSM either with its carried state or by replaying five observations. Both states receive the same ten recorded actions without new images. For each horizon we average ten latent samples with matched random draws, then take the absolute difference from the observed reward at that decision. The replay reproduces the archived trajectory prefix and all ten target rewards.
+
+\begin{table}[ht]
+\centering
+\caption{Reward prediction on cartpole. Each row summarises the same 30 matched checkpoint--start pairs. Reduction is short-history MAE minus full-history MAE.}
+\begin{tabular}{rrrrr}
+\hline
+Steps ahead & Full MAE & Short MAE & Reduction & Full better \\
+\hline
+1 & 0.017 & 0.108 & 0.091 & 22/30 \\
+5 & 0.078 & 0.245 & 0.167 & 29/30 \\
+10 & 0.642 & 1.390 & 0.748 & 29/30 \\
+\hline
+\end{tabular}
+\end{table}
+
+At ten steps the reduction was 1.155, 0.572 and 0.516 reward units for checkpoints 0, 1 and 2. At one step a single start accounted for most of the mean reduction. These exploratory forecasts measure the information available along the full-history policy's actions. Establishing whether improved forecasts explain the control benefit would also require measuring how they change the planner's choice among candidate actions.
+
+
 \section{Discussion}
 \label{sec:discussion}
 
@@ -540,7 +597,7 @@ instead of 5, 2 tasks instead of 6, and 500 episodes instead of 1,000. The last 
 long-run gap on cheetah, where the paper's SSM improves after episode 750. Our deterministic baseline, the RSSM
 without sampling, is the official code's deterministic model and isolates sampling, but it may not be the
 ``purely deterministic GRU'' behind Figure~4. The ELU result and the diagnostics rest on one seed each.
-\teammate{discussion of Claim 2.}
+The trained RSSM benefited more from its earlier state when new images were unavailable. This is consistent with the memory rationale in \citet[Sec.~3]{original}. Resetting and reconstructing both state components also introduces a possible reconstruction cost. Our contrast measures their joint behavioural effect; attributing it to the deterministic path alone would require a separate intervention. The ten starts are shared across three checkpoints, and the magnitude varies substantially across starts.
 
 \paragraph{Claim 3: planner settings.} PlaNet's planner setting is a good one for its learned model, but the
 paper's only evidence on planner settings, from the true simulator, points elsewhere. On cheetah, the task of
@@ -570,7 +627,7 @@ testing it.
 The paper lists every hyperparameter of the RSSM agent and describes the algorithm clearly. The official code
 settled the remaining details: the reward network's size, the reward loss scale, the SSM's structure and the
 \texttt{mean\_only} option. With those, our port matched the paper's scores without any tuning.
-\teammate{additions for Claim 2.}
+Released weights made it possible to evaluate all four conditions with the same planner and no additional training.
 For Claim 3, MuJoCo's batched rollouts made planning in the true simulator affordable: a full grid of 12 settings
 took 1--2 hours on 12 CPU threads, and the learned-model grids needed no retraining.
 \teammate{additions for Claim 4.}
@@ -583,7 +640,7 @@ described in a phrase each: the obvious deterministic model, without sampling or
 transition untrained, and we found this only after tuning it. Figure~4 has no accompanying table, so we read its
 values off the plot. Finally, at 6--9 GPU-hours per run the experiment occupied a shared GPU for five days (30
 November to 5 December 2026), and sessions paused when idle, so our runner had to save and resume every run.
-\teammate{additions for Claim 2.}
+The first rollout after initialisation gave a different pre-intervention trajectory. An unscored warm-up per checkpoint resolved this discrepancy; we verified the pre-intervention trajectory in every scored block.
 For Claim 3, the paper gives the settings of its true-simulator planner but not its implementation. Its fixed
 $K=100$ cannot be used with $J=100$ candidates, so we take the refit fraction of 0.1 from Figure~12. To score
 thousands of rollouts per step, we reimplement the reward formulas and test them against the environment's.
@@ -605,7 +662,7 @@ deterministic model does not learn at all. With an equal tuning budget for every
 unchanged, and beyond the paper we show that the deterministic model's failure is not due to how its transition is
 trained. The main limitations are the small tuning budget, the shortened training and the two tasks. With more
 compute we would run 1,000 episodes on all six tasks, tune over free nats and model size, and train a deterministic
-model with injected noise to separate the paper's two explanations. \teammate{conclusions for Claim 2.}
+model with injected noise to separate the paper's two explanations. On cartpole, the episode-1,000 RSSM checkpoints obtained a larger short-window benefit from history during temporary visual loss. Most of the mean interaction accrued during visual loss. On matched actions, full history reduced ten-step reward prediction error in 29 of 30 comparisons.
 For Claim 3 we planned with the same CEM planner in the true simulator and in trained models. Settings tuned with
 the simulator transfer to the learned model on cartpole but not on cheetah, where the learned model prefers horizon
 12 to the simulator's 8. The paper's own setting is the best with the learned model on both tasks. With more compute
@@ -626,7 +683,7 @@ fresh seeds. \teammate{conclusions for Claim 4.}
     planner study (Claim 3): experiment design, the true-simulator planner, the restartable study pipeline,
     training the five further 1,000-episode models, analysis, and the report's text on Claim 3.
     \item \textbf{Beatrice Boccolari:} \teammate{contributions}
-    \item \textbf{Cheng Cheng:} \teammate{contributions}
+    \item \textbf{Cheng Cheng:} designed and ran the Claim 2 history intervention, verified matched trajectories, analysed paired returns, sensitivity and phase effects, implemented and ran the matched-action reward forecasts, and prepared the report text.
 \end{itemize}
 
 \subsubsection*{AI Use Disclosure}
