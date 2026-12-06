@@ -22,6 +22,13 @@ small files (CSV, JSON, `episodes_compact.npz`, `reward_error_example.npz`), nev
 | `scripts/analyze.py` | `data/summary.csv` (scores at episodes 100/250/500), `gaps.csv` (Welch 95% CIs), `random_baseline.csv`, `tuning.csv`, `prediction.csv`, `diagnostics.csv`, `early_late.csv`, `final_runs.csv`, `numbers.json` (compute), and every `tables/*.tex` |
 | `scripts/figures.py` | `learning_curves`, `final_scores`, `prediction`, `diagnostics`, `tuning_curves`, `frames` |
 | `scripts/common.py` | Paths, labels, colours, and the paper's Figure 4 values (read off the plot by eye) |
+| `scripts/planner.py` | Claim 3 (planner study): `tables/planner.tex` (full grid, appendix), `tables/planner_summary.tex`, `figures/planner.pdf` and `data/planner_numbers.json`, from the committed `runs/study/*/results.jsonl` and `runs/study/study.log` |
+
+Claim 3 needs only the committed study results, not `ablation_results`:
+
+```bash
+.venv-report/Scripts/python report/scripts/planner.py
+```
 
 `data/` and the LaTeX build files are not committed (see the root `.gitignore`); rerun the scripts and LaTeX to
 get them. The generated `tables/`, `figures/` and the compiled `main.pdf` are committed.

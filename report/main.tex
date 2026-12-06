@@ -90,7 +90,13 @@ gap between the RSSM and the deterministic model only from 651 to 646 on cartpol
 The ranking of the three models is the same for every seed, in both conditions and on both tasks. Diagnostic runs
 show that the deterministic model still fails when its transition is trained with a plain squared-error loss,
 and an imagination test traces its failure to poor reward prediction one step ahead. The claim is supported.
-\teammate{one or two sentences on Claims 2--4.}
+\teammate{one or two sentences on Claim 2.}
+The paper studies PlaNet's planner settings only with the true simulator. Over 12 planner settings and 3 trained
+models per task, the simulator and the learned model rank the settings alike on cartpole (rank correlation 0.94)
+but not on cheetah (0.41). There, the simulator's best setting, horizon 8, loses 19\% of the return with the
+learned model. The paper's own setting is the best with the learned model on both tasks, so this implicit claim is only
+partially supported.
+\teammate{one or two sentences on Claim 4.}
 \end{abstract}
 
 
@@ -120,7 +126,11 @@ model. We also add two diagnostic runs that ask \emph{why} the deterministic mod
 (i) the paper's Figure~4 reproduces closely; (ii) equal tuning leaves the gaps and the ranking essentially
 unchanged, and the deterministic agent still scores at random-policy level; and (iii) the failure is not caused by
 how the deterministic transition is trained, and appears as poor reward prediction already one step ahead.
-\teammate{one or two sentences per additional claim.}
+\teammate{one or two sentences on Claim 2.}
+For Claim 3 we plan with the same CEM planner in the true simulator and in trained models. Settings that rank well
+with perfect dynamics also rank well with the learned model on cartpole, but not on cheetah, where the learned
+model prefers a longer horizon than the simulator.
+\teammate{one or two sentences on Claim 4.}
 
 
 \section{Scope of reproducibility}
@@ -147,7 +157,17 @@ its SSM on cheetah improves only after episode 750.
 
 \begin{itemize}
   \item \textbf{Claim 2:} \teammate{precise and testable statement, with the paper's numbers and source.}
-  \item \textbf{Claim 3:} \teammate{precise and testable statement.}
+  \item \textbf{Claim 3 (planner settings found with the true simulator suit the learned model).} The paper chose
+  CEM because it ``solved all considered tasks when given the true dynamics'' (Section~2). Its only study of the
+  planner's hyperparameters, Figure~12 in Appendix~J, plans in the true simulator on cheetah run. The learned agent
+  uses a single setting on every task: horizon $H=12$, $J=1000$ candidates, $I=10$ iterations and refitting to the
+  best $K=100$ (Appendix~A). The paper does not say how it chose this setting, and does not state the claim. But
+  reading Figure~12 as evidence about the planner assumes it: settings that rank highly with perfect dynamics also
+  rank highly with the learned model. We test it on cartpole swingup and cheetah run, with horizons 6 to 14 and 100
+  to 1,000 candidates, the range of Figure~12. The claim holds if the two conditions rank the settings alike and the
+  simulator's best setting is also among the best with the learned model. For the true simulator at $H=12$ the
+  paper reports 850 on cartpole swingup and 656 on cheetah run (Table~1). On cheetah it finds the best horizon
+  ``near 8'' and $H=6$ ``not sufficient'' (Figure~12).
   \item \textbf{Claim 4:} \teammate{precise and testable statement.}
 \end{itemize}
 
@@ -199,6 +219,16 @@ trained (Section~\ref{sec:diag}). \detnofree{} is \detm{} with free nats set to 
 standard deviations in the KL to 1, which turns the KL into $\tfrac12\lVert\mu_q-\mu_p\rVert^2$, the squared-error
 transition loss of a plain deterministic model, which variances cannot game.
 
+\paragraph{Planning in the true simulator (Claim 3).} For Claim 3 the same CEM planner scores its candidates in one
+of two ways. With the learned model it imagines them with the prior, as above. With the true simulator it copies
+the current MuJoCo state, applies each candidate's actions with the task's action repeat and sums the task's
+rewards, using MuJoCo's batched, multithreaded rollouts. Its CEM loop is a NumPy copy of the learned planner's,
+with the same initialisation, clipping, refitting and returned action, so only the scoring differs. The simulator
+planner sees the full state rather than images, so it corresponds to the paper's estimated upper bound in
+Table~1, not to a pixel agent. To score rollouts in bulk, we reimplement the two tasks' reward formulas with
+\texttt{dm\_control}'s reward functions, and a unit test checks them against the environment's rewards on both
+tasks. Returns are always measured in the environment itself.
+
 \subsection{Environments}
 
 We use the DeepMind Control Suite \citep{tassa2018deepmind} (\texttt{dm\_control} 1.0.50, MuJoCo 3.17.0;
@@ -221,6 +251,11 @@ the final seeds so that selection does not favour them. The score was the mean o
 and the periodic evaluations of episodes 201--250, with ties going to the paper's setting. The chosen setting was
 reused on cheetah, which we could not afford to tune separately.
 
+For Claim 3 the models use the paper's setting throughout, and only the planner changes at test time:
+$H\in\{6,8,12,14\}$ and $J\in\{100,300,1000\}$, with $I=10$. The planner refits to the best 10\% of candidates,
+$K=0.1J$. This is the paper's $K=100$ at $J=1000$ and the fraction-0.1 row of its Figure~12, and avoids refitting
+to all 100 candidates when $J=100$.
+
 \subsection{Experimental setup and code}
 \label{sec:setup}
 
@@ -242,6 +277,16 @@ absolute reward error $k$ steps ahead and the error and bias of the 12-step retu
 \emph{filtered} error from posterior states that see the real images, a floor that separates perception from
 prediction. After training the test runs on 5 fresh episodes of each agent's own policy.
 
+The \textbf{planner study} (Claim 3) uses separate RSSM agents trained on the paper's full schedule: 1,000
+episodes, 3 seeds (0--2) per task, at the paper's setting. Cheetah seed 0 is the run we used to validate the port.
+Before its grid, each model played 30 test episodes at the paper's planner setting, to catch a bad checkpoint.
+Then, for each of the 12 settings, each model plays 10 test episodes without exploration noise, and the true
+simulator plays 10 episodes, which needs no training. Episode $i$ starts from the same initial state in every
+setting and both conditions. We rank the settings by mean return, for the learned model the mean over the 3
+models, and measure agreement between the two rankings with Spearman's rank correlation over the 12 settings. Its
+95\% interval comes from 4,000 bootstrap resamples of the 10 episodes in every cell. It therefore covers episode
+noise but not the choice of model, so we also report the correlation for each model separately.
+
 Our code is at \url{https://github.com/swierlik/planet-replication}. It
 contains the port (\texttt{planet/}), the restartable ablation runner (\texttt{planet/ablation/}), unit tests, and
 the scripts that produce every table and figure of this report from the raw results (\texttt{report/scripts/}).
@@ -254,7 +299,11 @@ run took 6.4 hours on cartpole and 8.9 on cheetah, with at most 13.8\,GiB of GPU
 GPU-hours in total (tuning 47, diagnostics 7, final runs 185) and none diverged; our plan had estimated 75--150
 GPU-hours for cartpole alone. We validated the port beforehand on an RTX~4080 Super, where a 1,000-episode cheetah
 run takes 5.3 hours. Compute limited us to 2 tasks, 500 episodes, 3 seeds, and 4 tuning settings chosen on one
-task and seed. \teammate{compute used for Claims 2--4.}
+task and seed. \teammate{compute used for Claim 2.}
+Claim 3 ran on one RTX~4080 Super with a Ryzen~7 7800X3D. Training the five further 1,000-episode models took 22.3
+hours (3.9--4.9 each), and the 5.3-hour validation run served as cheetah seed 0. Evaluating the learned models took
+1.2 GPU-hours, and planning in the true simulator 2.9 hours on 12 CPU threads.
+\teammate{compute used for Claim 4.}
 
 
 \section{Results}
@@ -263,7 +312,9 @@ task and seed. \teammate{compute used for Claims 2--4.}
 At the paper's settings we reproduce its Figure~4: RSSM $\gg$ SSM $\gg$ deterministic, and the deterministic agent
 never beats a random policy. An equal tuning budget changes none of this. The deterministic model also fails when
 its transition is trained with a plain squared error, and it predicts reward poorly already one step ahead.
-\teammate{one sentence per additional claim.}
+\teammate{one sentence on Claim 2.}
+Planner settings tuned with the true simulator suit the learned model on cartpole but not on cheetah (Claim 3).
+\teammate{one sentence on Claim 4.}
 
 \subsection{Results reproducing the original paper}
 \label{sec:repro}
@@ -295,7 +346,7 @@ $^\dagger$The paper's model is a ``purely deterministic GRU''; ours is the RSSM 
 Table~\ref{tab:comparison}). At episode 500 its median return is 840 on cartpole (paper $\approx$825) and 592 on
 cheetah ($\approx$595). The only visible difference is early on cheetah (302 against $\approx$420 at episode 100),
 and it is gone by episode 250. Separate 1,000-episode runs of the same code score 819 on cartpole and 661 on cheetah
-(3 seeds), against 821 and 662 in the paper's Table~1. \teammate{refer to Claim 2 here if it covers Table~1.}
+(3 seeds), against 821 and 662 in the paper's Table~1. These are the models of Claim~3.
 
 \paragraph{Claim 1a: without the stochastic part the agent does not learn. Supported.} The deterministic agent stays
 flat for 500 episodes on both tasks, at the paper's level. At episode 500 it scores 159 $\pm$ 33 on cartpole and
@@ -313,7 +364,56 @@ and 339), as does the paper's percentile band.
 
 \paragraph{Claim 2.} \teammate{experiment, result, comparison with the paper, and verdict.}
 
-\paragraph{Claim 3.} \teammate{experiment, result, comparison with the paper, and verdict.}
+\begin{figure}[t]
+\begin{center}
+\includegraphics[width=\linewidth]{figures/planner.pdf}
+\end{center}
+\vspace{-1em}
+\caption{Claim 3: return by planning horizon with the true simulator (black) and the learned model (blue, mean of
+3 models), for each candidate count $J$ (line style). Each point is the mean of 10 episodes, per model for the
+learned model. The shaded band spans the lowest to the highest model at $J=1000$. Stars mark each condition's best
+setting.}
+\label{fig:planner}
+\end{figure}
+
+\begin{table}[t]
+\caption{Claim 3: planner settings with the true simulator and the learned model (3 models per task, 10 episodes
+per setting each). Rank agreement is Spearman's correlation between the two rankings of the 12 settings, with a
+95\% interval from resampling episodes. The full grid is in Table~\ref{tab:planner-grid}.}
+\label{tab:planner-summary}
+\begin{center}
+\small
+\input{tables/planner_summary.tex}
+\end{center}
+\end{table}
+
+\paragraph{Claim 3: planner settings found with the true simulator suit the learned model. Partially supported.}
+The simulator side reproduces the paper (Figure~\ref{fig:planner}, Table~\ref{tab:planner-summary}; full grid in
+Table~\ref{tab:planner-grid}). At the paper's setting the true simulator scores 850 on cartpole, as in the paper's Table~1, but
+773 on cheetah, above the paper's 656. On cheetah, $H=6$ is the worst horizon (mean 605 over the three candidate
+counts) and $H=8$ the best (864), as the paper's Figure~12 reports. Our best setting there, 893 at $H=8$ and $J=1000$, is above
+Figure~12's maximum of 837. The six trained models match the paper at its setting. Over 30 test episodes each,
+they score 826, 801 and 823 on cartpole (paper: 821) and 690, 663 and 671 on cheetah (662). No episode scores
+below 570.
+
+The claim holds on cartpole. The two rankings agree closely: 0.94 [0.82, 0.97], and 0.71--0.94 for the individual
+models. The simulator's best setting ($H=14$, $J=1000$) ranks second with the learned model, 2\% below the best.
+Both conditions jump between horizons 8 and 12.
+
+It fails on cheetah, the task of the paper's Figure~12. Agreement is 0.41 [0.34, 0.57], and at most 0.49 for any single
+model. The simulator's best setting, $H=8$ and $J=1000$, ranks 8th of 12 with the learned model, at 545 against 673
+for the best, a loss of 19\%. It scores below the paper's setting with every model, by 93 to 160. With the learned
+model the best horizon moves from 8 to 12 (means over candidate counts: 544 at $H=8$, 636 at $H=12$), and all three
+models are best at $H=12$, $J=1000$. Short horizons also make the learned agent fail outright in some episodes.
+Episodes scoring below 300 occur with every model at $H=6$ and $H=8$: 43 and 11 of 90. They never occur at
+horizons 12 and 14, or in the simulator at any horizon.
+
+Some trends do carry over. $H=6$ is poor in both conditions on both tasks. At horizons 12 and 14, more candidates
+help in both conditions on both tasks, as Figure~12 reports for the simulator. At the shorter horizons the effect
+is mixed. On cartpole, more candidates change the return by at most 18 in either condition. On cheetah in the
+simulator they help at $H=8$ (827 to 893) but not at $H=6$ (654 at $J=300$, 565 at $J=1000$). With the learned
+model they help at $H=6$ but not at $H=8$ (573 at $J=300$, 545 at $J=1000$). The paper's own setting ranks first with the learned model on both tasks, and second (cartpole)
+and fourth (cheetah) in the simulator.
 
 \paragraph{Claim 4.} \teammate{experiment, result, comparison with the paper, and verdict.}
 
@@ -440,14 +540,40 @@ instead of 5, 2 tasks instead of 6, and 500 episodes instead of 1,000. The last 
 long-run gap on cheetah, where the paper's SSM improves after episode 750. Our deterministic baseline, the RSSM
 without sampling, is the official code's deterministic model and isolates sampling, but it may not be the
 ``purely deterministic GRU'' behind Figure~4. The ELU result and the diagnostics rest on one seed each.
-\teammate{discussion of Claims 2--4.}
+\teammate{discussion of Claim 2.}
+
+\paragraph{Claim 3: planner settings.} PlaNet's planner setting is a good one for its learned model, but the
+paper's only evidence on planner settings, from the true simulator, points elsewhere. On cheetah, the task of
+Figure~12, the simulator favours horizon 8, as the paper says, while the learned model does best at 12, the value
+the paper uses. Choosing by our simulator grid would have cost 19\% of the return there. The simulator is still a
+useful first filter: it rules out $H=6$ on both tasks and finds the jump between 8 and 12 on cartpole. But the
+final choice should be checked with the learned model, which is cheap: evaluating one trained model on all 12
+settings took 7--12 minutes, against 3.9--5.3 hours to train it. We did not test why the learned model needs longer
+plans on cheetah. Part of its short-horizon loss comes from episodes that fail outright, scoring below 300, but we
+did not inspect what the cheetah does in them. For the
+500-episode RSSMs of Claim~1, the imagination test shows reward error growing smoothly up to 12 steps, so model
+error need not rule out the longer horizon.
+
+\paragraph{Limitations of Claim 3.} We have 3 models per task and 10 episodes per setting and model. The interval
+on rank agreement covers episode noise only, but the per-model values tell the same story. Our true simulator
+scores higher on cheetah than the paper's: 773 against 656 at the paper's setting, and 893 against Figure~12's
+maximum of 837. We do not know why. Our returns come from the environment itself, so possible causes are the
+newer MuJoCo and \texttt{dm\_control}, or details of the paper's simulator planner that it does not describe.
+This shifts absolute returns, but the comparison is between our two conditions, which share the environment. Our
+grid is coarser than Figure~12: it has no $H=10$ or $J=500$, and the iterations and refit fraction are fixed. The
+paper reports planner settings only for cheetah, so our cartpole result goes beyond its evidence rather than
+testing it.
+\teammate{discussion of Claim 4.}
 
 \subsection{What was easy}
 
 The paper lists every hyperparameter of the RSSM agent and describes the algorithm clearly. The official code
 settled the remaining details: the reward network's size, the reward loss scale, the SSM's structure and the
 \texttt{mean\_only} option. With those, our port matched the paper's scores without any tuning.
-\teammate{additions for Claims 2--4.}
+\teammate{additions for Claim 2.}
+For Claim 3, MuJoCo's batched rollouts made planning in the true simulator affordable: a full grid of 12 settings
+took 1--2 hours on 12 CPU threads, and the learned-model grids needed no retraining.
+\teammate{additions for Claim 4.}
 
 \subsection{What was difficult}
 
@@ -457,7 +583,12 @@ described in a phrase each: the obvious deterministic model, without sampling or
 transition untrained, and we found this only after tuning it. Figure~4 has no accompanying table, so we read its
 values off the plot. Finally, at 6--9 GPU-hours per run the experiment occupied a shared GPU for five days (30
 November to 5 December 2026), and sessions paused when idle, so our runner had to save and resume every run.
-\teammate{additions for Claims 2--4.}
+\teammate{additions for Claim 2.}
+For Claim 3, the paper gives the settings of its true-simulator planner but not its implementation. Its fixed
+$K=100$ cannot be used with $J=100$ candidates, so we take the refit fraction of 0.1 from Figure~12. To score
+thousands of rollouts per step, we reimplement the reward formulas and test them against the environment's.
+MuJoCo's batched rollout reports sensor values from before each step, so we run one extra step to align them.
+\teammate{additions for Claim 4.}
 
 \subsection{Communication with the original authors}
 
@@ -474,7 +605,12 @@ deterministic model does not learn at all. With an equal tuning budget for every
 unchanged, and beyond the paper we show that the deterministic model's failure is not due to how its transition is
 trained. The main limitations are the small tuning budget, the shortened training and the two tasks. With more
 compute we would run 1,000 episodes on all six tasks, tune over free nats and model size, and train a deterministic
-model with injected noise to separate the paper's two explanations. \teammate{conclusions for Claims 2--4.}
+model with injected noise to separate the paper's two explanations. \teammate{conclusions for Claim 2.}
+For Claim 3 we planned with the same CEM planner in the true simulator and in trained models. Settings tuned with
+the simulator transfer to the learned model on cartpole but not on cheetah, where the learned model prefers horizon
+12 to the simulator's 8. The paper's own setting is the best with the learned model on both tasks. With more compute
+we would add the other four tasks and Figure~12's full grid, and check settings chosen with the learned model on
+fresh seeds. \teammate{conclusions for Claim 4.}
 
 % ---------------------------------------------------------------------
 % END OF MAIN CONTENT (8--12 pages).
@@ -486,14 +622,17 @@ model with injected noise to separate the paper's two explanations. \teammate{co
     \item \textbf{Igor Swierlikowski:} main contributor. The PyTorch port of PlaNet and its validation against the
     paper's scores, the model-design ablation (Claim 1): experiment design, ablation runner, running the experiments
     on RenkuLab, analysis, and the report's text on Claim 1. \todo{check and complete.}
-    \item \textbf{Andreas Binder:} \teammate{contributions}
+    \item \textbf{Andreas Binder:} the initial PyTorch port and its 1,000-episode validation on cheetah run, and the
+    planner study (Claim 3): experiment design, the true-simulator planner, the restartable study pipeline,
+    training the five further 1,000-episode models, analysis, and the report's text on Claim 3.
     \item \textbf{Beatrice Boccolari:} \teammate{contributions}
     \item \textbf{Cheng Cheng:} \teammate{contributions}
 \end{itemize}
 
 \subsubsection*{AI Use Disclosure}
 
-We used Claude (Anthropic) to help with coding, preparing the experiments and formatting the report. Every
+We used Claude (Anthropic) to help with coding, preparing the experiments and formatting the report, and to
+draft the text on Claim 3. Every
 number in the text is produced by the scripts from the raw run outputs, and we checked the tables against the
 runner's own report and the paper. We proofread and edited all text and remain responsible for its correctness.
 
@@ -616,6 +755,21 @@ compare the summed predicted reward with the real one. Spread: standard deviatio
 \begin{center}
 \footnotesize
 \input{tables/prediction.tex}
+\end{center}
+\end{table}
+
+\subsection{Planner study: full grid}
+\label{appx:planner}
+
+\begin{table}[h]
+\caption{Claim 3: return for every planner setting. Simulator: mean of 10 episodes. Learned model: mean $\pm$
+standard deviation over the 3 models' means, 10 episodes each. Ranks are within each column, best in bold.
+$^\ast$The paper's setting. Rank agreement: Spearman's correlation between the two rankings, with a 95\%
+interval from resampling episodes.}
+\label{tab:planner-grid}
+\begin{center}
+\small
+\input{tables/planner.tex}
 \end{center}
 \end{table}
 
