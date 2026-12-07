@@ -65,8 +65,8 @@
       \name Andreas Binder \email \todo{email@uzh.ch} \\
       \addr \todo{Student ID}
       \AND
-      \name Beatrice Boccolari \email \todo{email@uzh.ch} \\
-      \addr \todo{Student ID}
+      \name Beatrice Boccolari \email beatrice.boccolari@uzh.ch \\
+      \addr 26-744-359
       \AND
       \name Cheng Cheng \email \todo{email@uzh.ch} \\
       \addr \todo{Student ID}}
@@ -96,7 +96,9 @@ models per task, the simulator and the learned model rank the settings alike on 
 but not on cheetah (0.41). There, the simulator's best setting, horizon 8, loses 19\% of the return with the
 learned model. The paper's own setting is the best with the learned model on both tasks, so this implicit claim is only
 partially supported.
-\teammate{one or two sentences on Claim 4.}
+On cartpole, collecting the training episodes with random actions instead of the planner lowers the return at episode 500 from 810 to 424,
+and every random-collection seed scores below every planned seed.
+The paper's claim that planning-based collection is necessary there is supported.
 \end{abstract}
 
 
@@ -130,7 +132,8 @@ We also ask when the history carried by a trained RSSM helps control. We shorten
 For Claim 3 we plan with the same CEM planner in the true simulator and in trained models. Settings that rank well
 with perfect dynamics also rank well with the learned model on cartpole, but not on cheetah, where the learned
 model prefers a longer horizon than the simulator.
-\teammate{one or two sentences on Claim 4.}
+For Claim 4 we replace the planner's data collection by random actions and keep everything else fixed. On cartpole the agent still learns,
+but reaches about half the return (424 against 810), as in the paper's Figure~5.
 
 
 \section{Scope of reproducibility}
@@ -168,7 +171,14 @@ its SSM on cheetah improves only after episode 750.
   simulator's best setting is also among the best with the learned model. For the true simulator at $H=12$ the
   paper reports 850 on cartpole swingup and 656 on cheetah run (Table~1). On cheetah it finds the best horizon
   ``near 8'' and $H=6$ ``not sufficient'' (Figure~12).
-  \item \textbf{Claim 4:} \teammate{precise and testable statement.}
+  \item \textbf{Claim 4 (planning-based data collection is necessary).} PlaNet collects each new training episode
+  by planning. The paper compares it with a version that collects episodes under random actions, and finds that
+  ``online data collection helps for all tasks and is necessary for the cartpole, finger, and walker tasks''
+  (Section~5, Figure~5). At episode 500 the figure shows about 340 on cartpole swingup for random collection,
+  against about 825 for PlaNet (medians over 5 seeds and 10 trajectories, read off the figure). We test cartpole
+  swingup only, the first of the tasks where the paper calls collection by planning necessary. The claim holds if
+  every random-collection seed scores below every seed of Claim~1's RSSM runs and Welch's 95\% confidence interval
+  of the gap excludes zero. We fixed this criterion before the runs.
 \end{itemize}
 
 
@@ -229,6 +239,13 @@ Table~1, not to a pixel agent. To score rollouts in bulk, we reimplement the two
 \texttt{dm\_control}'s reward functions, and a unit test checks them against the environment's rewards on both
 tasks. Returns are always measured in the environment itself.
 
+\paragraph{Random data collection (Claim 4).} For Claim 4 the planner no longer chooses the actions of the
+training episodes. Every training episode after the 5 initial ones is played with random actions, drawn by the
+function that plays the initial episodes, instead of with the planner under noise 0.3. The flag
+\texttt{--random-collection} of \texttt{planet/collection\_study.py} swaps this one call and leaves the training
+loop untouched. The 100 model updates per episode, the model, and the planner used at test time are unchanged, so
+test episodes still plan without noise and any difference comes from the data. Each run reports how many episodes
+it replaced and exits with an error if there were none: 495 of the 500 episodes.
 \subsection{Environments}
 
 We use the DeepMind Control Suite \citep{tassa2018deepmind} (\texttt{dm\_control} 1.0.50, MuJoCo 3.17.0;
@@ -294,7 +311,12 @@ the scripts that produce every table and figure of this report from the raw resu
 \paragraph{History intervention.} We evaluate three released episode-1,000 RSSM checkpoints on cartpole swingup (training seeds 0--2). Each plays the same ten environment seeds (9100--9109) under four conditions. Each environment seed selects an intervention onset $t$ between decisions 25 and 75. Under full history we carry forward $(h,s)$; under short history we zero both components once before decision $t$ and replay the five preceding observation embeddings with their incoming actions. The simulator continues from its current state. We cross this intervention with normal vision or a blackout: from $t$ through $t+9$ the agent propagates the prior in Eq.~(1) using its previous action and replans with CEM. Filtering resumes at $t+10$. We match random draws by environment seed, step and operation, and check that images, actions and rewards agree exactly before $t$.
 
 Let $W$ be return from $t$ through $t+19$, covering ten decisions during the blackout and ten after vision returns. Within each checkpoint and start we measure the full-minus-short difference under each visual condition. Our primary contrast is the blackout difference minus the normal-vision difference. We average the ten paired contrasts within each checkpoint, then average the three checkpoint means equally.
-
+\paragraph{Random collection.} We train 3 seeds (0--2) for 500 episodes on cartpole swingup at the paper's
+setting, with the test protocol of the model-design runs. The planned-collection baseline is Claim~1's RSSM at the
+paper's setting, so no baseline runs were needed. Gaps use Welch's 95\% confidence interval over the 3 seed means,
+and we also check whether every random-collection seed lies below every planned seed. The imagination test is the
+one of the final evaluation, on the 10 final test episodes of each run, whereas Table~\ref{tab:prediction} uses 5
+fresh episodes, so only the size of differences between the two is comparable.
 \subsection{Computational requirements}
 \label{sec:compute}
 
@@ -307,7 +329,7 @@ task and seed. Claim 2 used existing weights and a single A100 2g.20gb MIG slice
 Claim 3 ran on one RTX~4080 Super with a Ryzen~7 7800X3D. Training the five further 1,000-episode models took 22.3
 hours (3.9--4.9 each), and the 5.3-hour validation run served as cheetah seed 0. Evaluating the learned models took
 1.2 GPU-hours, and planning in the true simulator 2.9 hours on 12 CPU threads.
-\teammate{compute used for Claim 4.}
+Claim 4 used the same A100 2g.20gb MIG slice, one run at a time. A 500-episode random-collection run took about 2.9 hours and about 13\,GiB of GPU memory, about 9 GPU-hours for the three runs.
 
 
 \section{Results}
@@ -318,7 +340,7 @@ never beats a random policy. An equal tuning budget changes none of this. The de
 its transition is trained with a plain squared error, and it predicts reward poorly already one step ahead.
 The 20-step benefit of full history grew under blackout in all three checkpoint means.
 Planner settings tuned with the true simulator suit the learned model on cartpole but not on cheetah (Claim 3).
-\teammate{one sentence on Claim 4.}
+Collecting the training episodes with the planner is necessary on cartpole: random collection roughly halves the return (Claim 4).
 
 \subsection{Results reproducing the original paper}
 \label{sec:repro}
@@ -419,7 +441,44 @@ simulator they help at $H=8$ (827 to 893) but not at $H=6$ (654 at $J=300$, 565 
 model they help at $H=6$ but not at $H=8$ (573 at $J=300$, 545 at $J=1000$). The paper's own setting ranks first with the learned model on both tasks, and second (cartpole)
 and fourth (cheetah) in the simulator.
 
-\paragraph{Claim 4.} \teammate{experiment, result, comparison with the paper, and verdict.}
+\begin{table}[t]
+\caption{Claim 4: test return at episode 500 with planned and random data collection on cartpole swingup (mean
+$\pm$ standard deviation over 10 test episodes per seed, then over the 3 seed means). The gap is planned minus
+random, with Welch's 95\% confidence interval. The last two columns are the mean periodic test return over
+episodes 10--50 and 460--500, averaged over seeds. The planned runs are Claim~1's RSSM at the paper's setting
+(Table~\ref{tab:per-seed}).}
+\label{tab:collection}
+\begin{center}
+\small
+\begin{tabular}{lccccccc}
+\toprule
+Collection & Seed 0 & Seed 1 & Seed 2 & Mean $\pm$ s.d. & Gap [95\% CI] & Ep.\ 10--50 & Ep.\ 460--500 \\
+\midrule
+Planned collection (RSSM, Claim 1) & 853 $\pm$ 7 & 736 $\pm$ 78 & 842 $\pm$ 20 & 810 $\pm$ 65 & -- & 292 & 776 \\
+Random collection & 416 $\pm$ 38 & 409 $\pm$ 35 & 447 $\pm$ 37 & 424 $\pm$ 20 & 387 [242, 531] & 221 & 408 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\paragraph{Claim 4: collecting episodes with the planner is necessary on cartpole. Supported.} With random
+collection the agent scores 424 $\pm$ 20 at episode 500 (seeds 416, 409 and 447), against 810 $\pm$ 65 with
+planned collection, a gap of 387 [242, 531] (Table~\ref{tab:collection}). Every random-collection seed scores below
+every planned seed (447 against 736 for the lowest), so the criterion we set is met. The agent does learn from
+random data, but slowly and only up to a point: its mean test return rises from 221 over episodes 10--50 to 408
+over episodes 460--500, against 292 and 776 with planned collection, and it ends well above the random policy
+(167 $\pm$ 68). Compared with the paper, our mean at episode 500 is 424 for random collection ($\approx$340 in the
+paper) and 810 for PlaNet ($\approx$825); the paper's values are medians read off the plot. Our random-collection
+agent therefore scores somewhat higher than the paper's, and the gap is smaller. We did not test why; possible
+causes are the newer MuJoCo and our 3 seeds against 5.
+
+At the end of training the random-collection models also predict reward worse than the RSSM trained on planned
+data (Table~\ref{tab:collection-prediction}). The error one step ahead is 0.258 against 0.029, and from states
+that see the real images it is 0.201 against 0.022, about nine times as large. At 12 steps the gap is smaller (1.93
+against 1.43). These values come from the final test episodes of each run, so only the size of the difference is
+meaningful (Table~\ref{tab:prediction} uses 5 fresh episodes). This fits the paper's reasoning that random episodes
+rarely reach the states a planning agent visits, so the model learns less about reward there. But each model is
+tested on its own policy's episodes, and we did not measure state coverage.
 
 \subsection{Results beyond the original paper}
 
@@ -620,7 +679,13 @@ This shifts absolute returns, but the comparison is between our two conditions, 
 grid is coarser than Figure~12: it has no $H=10$ or $J=500$, and the iterations and refit fraction are fixed. The
 paper reports planner settings only for cheetah, so our cartpole result goes beyond its evidence rather than
 testing it.
-\teammate{discussion of Claim 4.}
+\paragraph{Claim 4: data collection.} Planning-based collection is necessary on cartpole: random collection gives
+about half the return (424 against 810) and no seed overlaps. The test shows that the data matters, not why.
+Random and planned episodes differ in the states they cover and in their quality at once, and our reward-prediction
+numbers fit poor coverage without separating it from other causes. We tested one task, 3 seeds and 500 episodes.
+The paper calls collection by planning necessary on three tasks and only helpful on the other three, so we cannot
+say how far our result extends. Varying the exploration noise of the planned collection, for example 0.1 and 0.6
+instead of 0.3, would show how much the amount of randomness matters.
 
 \subsection{What was easy}
 
@@ -630,7 +695,8 @@ settled the remaining details: the reward network's size, the reward loss scale,
 Released weights made it possible to evaluate all four conditions with the same planner and no additional training.
 For Claim 3, MuJoCo's batched rollouts made planning in the true simulator affordable: a full grid of 12 settings
 took 1--2 hours on 12 CPU threads, and the learned-model grids needed no retraining.
-\teammate{additions for Claim 4.}
+For Claim 4, episode collection goes through a single method, so the ablation is one new file that swaps it, with no change to existing code, 
+and the planned baseline was already trained for Claim~1.
 
 \subsection{What was difficult}
 
@@ -645,7 +711,8 @@ For Claim 3, the paper gives the settings of its true-simulator planner but not 
 $K=100$ cannot be used with $J=100$ candidates, so we take the refit fraction of 0.1 from Figure~12. To score
 thousands of rollouts per step, we reimplement the reward formulas and test them against the environment's.
 MuJoCo's batched rollout reports sensor values from before each step, so we run one extra step to align them.
-\teammate{additions for Claim 4.}
+For Claim 4, Figure~5 has no table either, so we read its values off the plot. On a fresh RenkuLab session the code failed until we ran the repository's setup script, because the session's own Python path shadowed the project environment. 
+A cluster maintenance later paused the session, but all three runs had finished.
 
 \subsection{Communication with the original authors}
 
@@ -667,7 +734,9 @@ For Claim 3 we planned with the same CEM planner in the true simulator and in tr
 the simulator transfer to the learned model on cartpole but not on cheetah, where the learned model prefers horizon
 12 to the simulator's 8. The paper's own setting is the best with the learned model on both tasks. With more compute
 we would add the other four tasks and Figure~12's full grid, and check settings chosen with the learned model on
-fresh seeds. \teammate{conclusions for Claim 4.}
+fresh seeds. For Claim 4 we replaced the planner's data collection with random actions on cartpole. The return at episode 500 falls from 810 to 424 and no seed overlaps, 
+so collection by planning is necessary there, as the paper reports, although our random-collection agent scores above the paper's. With more 
+compute we would run the other five tasks and vary the exploration noise.
 
 % ---------------------------------------------------------------------
 % END OF MAIN CONTENT (8--12 pages).
@@ -682,14 +751,14 @@ fresh seeds. \teammate{conclusions for Claim 4.}
     \item \textbf{Andreas Binder:} the initial PyTorch port and its 1,000-episode validation on cheetah run, and the
     planner study (Claim 3): experiment design, the true-simulator planner, the restartable study pipeline,
     training the five further 1,000-episode models, analysis, and the report's text on Claim 3.
-    \item \textbf{Beatrice Boccolari:} \teammate{contributions}
+    \item \textbf{Beatrice Boccolari:} the data-collection ablation (Claim 4): the random-collection flag, running the three experiments on RenkuLab, analysis, and the report's text on Claim 4.
     \item \textbf{Cheng Cheng:} designed and ran the Claim 2 history intervention, verified matched trajectories, analysed paired returns, sensitivity and phase effects, implemented and ran the matched-action reward forecasts, and prepared the report text.
 \end{itemize}
 
 \subsubsection*{AI Use Disclosure}
 
 We used Claude (Anthropic) to help with coding, preparing the experiments and formatting the report, and to
-draft the text on Claim 3. Every
+draft the text on Claim 3 and Claim 4. Every
 number in the text is produced by the scripts from the raw run outputs, and we checked the tables against the
 runner's own report and the paper. We proofread and edited all text and remain responsible for its correctness.
 
@@ -741,10 +810,14 @@ Every variant is the RSSM agent plus command-line flags: SSM \texttt{--model ssm
 \texttt{--mean-only --free-nats 0 --unit-std-kl}. The activation and learning rate are set with
 \texttt{--activation} and \texttt{--lr}, and the encoder and decoder CNNs always use ReLU.
 
+Random collection (Claim 4) is the RSSM agent started with \texttt{python -m planet.collection\_study --random-collection}, with the flags of the RSSM runs of Claim~1.
+
 Software: Python 3.12, PyTorch 2.14.1 with CUDA 13.0, NumPy 2.5.4, \texttt{dm\_control} 1.0.50, MuJoCo 3.17.0.
 Tuning runs used commits \texttt{5793053} and \texttt{deb5819} of our repository, and diagnostic and final runs
 used \texttt{8f73776}. In between, the training code gained only the \texttt{--unit-std-kl} flag, which is off by
 default, so all runs train identically.
+
+The random-collection runs used the code of our repository at the time with \texttt{planet/collection\_study.py} added, which changes no existing file.
 
 \section{Additional results}
 \label{appx:additional-results}
@@ -815,6 +888,27 @@ compare the summed predicted reward with the real one. Spread: standard deviatio
 \end{center}
 \end{table}
 
+\begin{table}[h]
+\caption{Imagination test of the random-collection runs (Claim 4) on the 10 final test episodes of each run,
+absolute reward error $k$ imagined steps ahead; ``filtered'' uses the real images. The last row is Claim~1's RSSM
+from Table~\ref{tab:prediction}, measured on 5 fresh episodes, so only the size of differences is comparable.}
+\label{tab:collection-prediction}
+\begin{center}
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+ & Filtered & 1 & 12 \\
+\midrule
+Random collection, seed 0 & 0.237 & 0.285 & 1.91 \\
+Random collection, seed 1 & 0.176 & 0.263 & 1.94 \\
+Random collection, seed 2 & 0.190 & 0.226 & 1.95 \\
+Random collection, mean & 0.201 & 0.258 & 1.93 \\
+\midrule
+RSSM, planned collection (Table~\ref{tab:prediction}) & 0.022 & 0.029 & 1.43 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
 \subsection{Planner study: full grid}
 \label{appx:planner}
 
